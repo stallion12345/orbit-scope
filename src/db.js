@@ -9,12 +9,17 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-export const SCHEMA_VERSION = 1;
-export const ORIGINS = Object.freeze(['live', 'synthetic']);
+export const SCHEMA_VERSION = 2;
+// live:      fetched from the RPC by ingestion
+// recorded:  real historical testnet transactions/receipts loaded from committed files in docs/spike-raw/
+// synthetic: created by the traffic generator (npm run traffic), including deliberately injected faults
+export const ORIGINS = Object.freeze(['live', 'recorded', 'synthetic']);
+// When the same row is seen with different origins, the higher rank wins (a label is never downgraded).
+export const ORIGIN_RANK = Object.freeze({ live: 0, recorded: 1, synthetic: 2 });
 export const TIERS = Object.freeze(['unclassified', 'probable', 'structural', 'confirmed']);
 
 const DIGITS = (col) => `CHECK (${col} IS NULL OR (${col} <> '' AND ${col} NOT GLOB '*[^0-9]*'))`;
-const ORIGIN = `TEXT NOT NULL CHECK (origin IN ('live','synthetic'))`;
+const ORIGIN = `TEXT NOT NULL CHECK (origin IN ('live','recorded','synthetic'))`;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS raw_tx (
@@ -147,6 +152,11 @@ export function openDb(path = process.env.ORBITSCOPE_DB || 'data/orbitscope.db')
   if (path !== ':memory:') db.exec('PRAGMA journal_mode = WAL;');
   const version = db.prepare('PRAGMA user_version').get().user_version;
   if (version > SCHEMA_VERSION) throw new Error(`database schema ${version} is newer than this code (${SCHEMA_VERSION})`);
+  if (version !== 0 && version < SCHEMA_VERSION) {
+    db.close();
+    throw new Error(`database ${path} uses schema ${version}; this code needs ${SCHEMA_VERSION}. ` +
+      'The database is a local, rebuildable cache: delete it and run `npm run seed:fixtures` (and re-ingest live data).');
+  }
   db.exec(SCHEMA);
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`);
   return makeStore(db);
@@ -158,7 +168,11 @@ function makeStore(db) {
       INSERT INTO raw_tx (hash, ledger, closed_at, status, raw_json, source, origin, first_seen_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(hash) DO UPDATE SET
-        origin = CASE WHEN excluded.origin = 'synthetic' THEN 'synthetic' ELSE raw_tx.origin END`),
+        origin = CASE
+          WHEN excluded.origin = 'synthetic' OR raw_tx.origin = 'synthetic' THEN 'synthetic'
+          WHEN excluded.origin = 'recorded' OR raw_tx.origin = 'recorded' THEN 'recorded'
+          ELSE 'live' END`),
+    maxLedger: db.prepare('SELECT max(ledger) AS m FROM raw_tx'),
     getRaw: db.prepare('SELECT * FROM raw_tx WHERE hash = ?'),
     listRawHashes: db.prepare('SELECT hash FROM raw_tx ORDER BY ledger, hash'),
     countRaw: db.prepare('SELECT count(*) AS n FROM raw_tx'),
@@ -190,6 +204,21 @@ function makeStore(db) {
         evidence = excluded.evidence, origin = excluded.origin, derived_at = excluded.derived_at`),
     getChannel: db.prepare('SELECT * FROM channel WHERE contract_id = ?'),
     listChannels: db.prepare('SELECT * FROM channel ORDER BY open_ledger, contract_id'),
+    insertReceipt: db.prepare(`
+      INSERT INTO receipt (receipt_id, protocol, merchant, payer, asset_chain, asset_network, asset_id, amount, reference,
+                           resource, reported_at, received_at, origin, body_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(receipt_id) DO NOTHING`),
+    getReceipt: db.prepare('SELECT * FROM receipt WHERE receipt_id = ?'),
+    listReceipts: db.prepare('SELECT * FROM receipt ORDER BY received_at, receipt_id'),
+    clearConfirmations: db.prepare('UPDATE payment SET confirmed_receipt_id = NULL WHERE confirmed_receipt_id IS NOT NULL'),
+    confirmPayment: db.prepare('UPDATE payment SET confirmed_receipt_id = ? WHERE tx_hash = ?'),
+    clearReconciliation: db.prepare('DELETE FROM reconciliation_result'),
+    insertReconciliation: db.prepare(`
+      INSERT INTO reconciliation_result (subject_type, subject_id, status, asset_chain, asset_network, asset_id,
+                                         expected_amount, observed_amount, evidence, rule_version, computed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+    listReconciliation: db.prepare('SELECT * FROM reconciliation_result ORDER BY subject_type, subject_id'),
     getCursor: db.prepare('SELECT value FROM ingest_cursor WHERE name = ?'),
     setCursor: db.prepare(`
       INSERT INTO ingest_cursor (name, value, updated_at) VALUES (?, ?, ?)
@@ -198,6 +227,8 @@ function makeStore(db) {
 
   const parsePayment = (row) => row && { ...row, evidence: JSON.parse(row.evidence) };
   const parseChannel = (row) => row && { ...row, evidence: JSON.parse(row.evidence) };
+  const parseReceipt = (row) => row && { ...row, body: JSON.parse(row.body_json) };
+  const parseRecon = (row) => row && { ...row, evidence: JSON.parse(row.evidence) };
 
   return {
     db,
@@ -219,6 +250,47 @@ function makeStore(db) {
     },
     listRawTxHashes: () => q.listRawHashes.all().map((r) => r.hash),
     countRawTx: () => q.countRaw.get().n,
+    maxStoredLedger: () => q.maxLedger.get().m ?? null,
+
+    /**
+     * Insert a validated receipt (src/receipts.js). Idempotent on receiptId:
+     * returns 'created', 'exists' (identical body) or 'conflict' (same id, different body).
+     */
+    insertReceipt(r, { origin = 'live', receivedAt = now() } = {}) {
+      assertOrigin(origin);
+      const body = JSON.stringify(r);
+      const existing = q.getReceipt.get(r.receiptId);
+      if (existing) return existing.body_json === body ? 'exists' : 'conflict';
+      q.insertReceipt.run(
+        r.receiptId, r.protocol, r.merchant, r.payer ?? null, r.asset.chain, r.asset.network, r.asset.assetId, r.amount,
+        r.reference, r.resource ?? null, r.reportedAt, receivedAt, origin, body,
+      );
+      return 'created';
+    },
+    getReceipt: (id) => parseReceipt(q.getReceipt.get(id)),
+    listReceipts: () => q.listReceipts.all().map(parseReceipt),
+
+    /** Replace all reconciliation results and payment confirmations in one transaction (idempotent). */
+    replaceReconciliation({ results, confirmations }) {
+      db.exec('BEGIN');
+      try {
+        q.clearConfirmations.run();
+        for (const { txHash, receiptId } of confirmations) q.confirmPayment.run(receiptId, txHash);
+        q.clearReconciliation.run();
+        const at = now();
+        for (const r of results) {
+          q.insertReconciliation.run(
+            r.subjectType, r.subjectId, r.status, r.asset?.chain ?? null, r.asset?.network ?? null, r.asset?.assetId ?? null,
+            r.expectedAmount ?? null, r.observedAmount ?? null, JSON.stringify(r.evidence), r.ruleVersion, at,
+          );
+        }
+        db.exec('COMMIT');
+      } catch (e) {
+        db.exec('ROLLBACK');
+        throw e;
+      }
+    },
+    listReconciliation: () => q.listReconciliation.all().map(parseRecon),
 
     upsertPayment(p) {
       if (!TIERS.includes(p.tier)) throw new RangeError(`invalid tier ${p.tier}`);

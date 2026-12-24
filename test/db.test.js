@@ -27,7 +27,33 @@ test('schema creates all tables', () => {
   for (const t of ['raw_tx', 'payment', 'channel', 'channel_tx', 'receipt', 'reconciliation_result', 'ingest_cursor']) {
     assert.ok(names.includes(t), `missing table ${t}`);
   }
-  assert.equal(s.db.prepare('PRAGMA user_version').get().user_version, 1);
+  assert.equal(s.db.prepare('PRAGMA user_version').get().user_version, 2);
+});
+
+test('an older schema version is refused with clear instructions', async () => {
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const { DatabaseSync } = await import('node:sqlite');
+  const dir = mkdtempSync(join(tmpdir(), 'orbitscope-'));
+  const file = join(dir, 'old.db');
+  const old = new DatabaseSync(file);
+  old.exec('PRAGMA user_version = 1;');
+  old.close();
+  assert.throws(() => openDb(file), /delete it and run `npm run seed:fixtures`/);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test('origin precedence: synthetic > recorded > live', () => {
+  const s = openDb(':memory:');
+  const raw = fixture('mpp-charge-pull');
+  s.insertRawTx({ hash: PULL, raw, source: 'fixture', origin: 'live' });
+  s.insertRawTx({ hash: PULL, raw, source: 'fixture', origin: 'recorded' });
+  assert.equal(s.getRawTx(PULL).origin, 'recorded');
+  s.insertRawTx({ hash: PULL, raw, source: 'fixture', origin: 'live' });
+  assert.equal(s.getRawTx(PULL).origin, 'recorded');
+  s.insertRawTx({ hash: PULL, raw, source: 'fixture', origin: 'synthetic' });
+  assert.equal(s.getRawTx(PULL).origin, 'synthetic');
 });
 
 test('raw tx insert is idempotent and keeps the raw JSON unchanged', () => {
