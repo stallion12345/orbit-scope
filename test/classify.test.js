@@ -185,3 +185,29 @@ test('classifier is pure: does not mutate input and is deterministic', () => {
   }
   assert.throws(() => classify({}, ctx()), TypeError);
 });
+
+test('fixture: sponsored MPP charge (server feePayer) -> transfer / unclassified, NOT x402, sponsorship in evidence', () => {
+  const tx = analysisFixture('mpp-charge-sponsored');
+  const SPARE = 'GASOZGJHFK5P53X7DBXGD77UQI25NPTJDJZZYT4TLX6BSS3MMHCX3E7B';
+  assert.equal(tx.feeBump, true);
+  assert.equal(tx.feeSourceAccount, SPARE);
+  assert.equal(tx.sourceAccount, MERCHANT);
+  const r = classify(tx, ctx());
+  assert.equal(r.class, 'transfer');
+  assert.equal(r.tier, 'unclassified');
+  assert.ok(has(r.evidence, 'R4: SAC transfer submitted by a sponsor'));
+  assert.ok(has(r.evidence, `fee bump paid by ${SPARE}, inner source ${MERCHANT} (the payee itself)`));
+  assert.ok(has(r.evidence, `payer ${AGENT} authorised with a Soroban 'address' credential`));
+  assert.ok(has(r.evidence, 'matches a sponsored MPP charge'));
+  // If the sponsor's accounts WERE in the facilitator list, the same tx would be read as x402: the label depends
+  // entirely on who submitted it. This is the documented limit, not a classifier bug.
+  const asIfFacilitator = classify(tx, ctx({ facilitatorAccounts: new Set([SPARE, MERCHANT]) }));
+  assert.equal(asIfFacilitator.class, 'x402');
+  assert.equal(asIfFacilitator.tier, 'probable', 'never confirmed without a receipt, even then');
+});
+
+test('unsponsored transfers keep the plain wording', () => {
+  const r = classify(analysisFixture('mpp-charge-pull'), ctx());
+  assert.ok(has(r.evidence, 'R4: plain SAC transfer'));
+  assert.ok(!has(r.evidence, 'sponsored submission'));
+});

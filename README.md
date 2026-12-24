@@ -40,7 +40,7 @@ Screenshots in `docs/screenshots/`: `demo-desktop.png` (offline `npm start`), `l
 More detail: the spike findings in [docs/FINDINGS.md](docs/FINDINGS.md).
 
 - **"Probable x402" covers only the facilitators listed in `config/facilitators.json`.** That file is a cached copy of each facilitator's own `GET /supported` signer list (currently only `https://x402.org/facilitator`). Facilitators can rotate or add signer accounts at any time; a settlement from an unlisted account is classified as a plain `transfer`. Run `npm run refresh:facilitators` before a live session, whenever x402 settlements show up as plain transfers, and at least daily while polling.
-- A **sponsored MPP charge** (server with `feePayer`) was not tested; it may look like an x402 settlement on-chain.
+- A **sponsored MPP charge** (server with `feePayer`) has the same on-chain structure as an x402 settlement: a fee bump, a server inner source, and the payer only in an auth entry. Tested once: it is classified as a plain `transfer` (not x402) because its accounts are not known facilitators, and it is confirmed only by a receipt. If a facilitator's own accounts sponsored MPP charges, they would show as `probable` x402.
 - Channel status **`closing` is inferred**: it is derived from a `close` event whose effective ledger is in the future (per the contract README). `close_start` has **not** been observed on a real transaction. The API marks it with `statusInferred: true`.
 - The facilitator scan is off for large backfills (see "Ingestion details"), so a backfill may miss x402 settlements to merchants you do not watch.
 
@@ -154,7 +154,24 @@ Synthetic traffic run on 2026-12-24 (`npm run traffic`):
 | Receipt for a nonexistent hash | (none) | not_found |
 | Duplicate claim on the pull charge | (none) | duplicate_reference |
 
+Sponsored MPP charge (Task 10, recorded; see [docs/FINDINGS.md](docs/FINDINGS.md#sponsored-mpp-charge-task-10-2026-12-24)):
+
+| What | Transaction hash | Result |
+|---|---|---|
+| MPP charge with server `feePayer` (fee bump by spare, inner source = merchant) | `f9be4c245d411d0e28f687fed72b7dfafd51330d717ad3dd3576724794349185` | `transfer`/unclassified on-chain (not mislabelled as x402); confirmed `mpp_charge` with its receipt |
+
+Channel contract IDs (all one-way channels deployed by this project from wasm `f9b7fdf8…8c484b`):
+
+| Channel contract | Open tx | Close tx | Notes |
+|---|---|---|---|
+| `CDH63CA3AZ3APIOWVOTPXAMZN4YX2Q5KZCYJQ4VJSJ7AQPGPRXAFBEC2` | `079443ea17f4b7d8ee11aae7a4ad6a75f538b6fd59ba8ad9ccf115fa85ba12e4` | `81beaf459264203d469027be9470fbe2ba494d901d2e672fbf7bfe7f18343537` | spike session, 3 requests |
+| `CCZXV4X2MPQMQL3ZHRYLHG3L72GDN4TFFZTANLJ7L2IEC2WGHRU72TFH` | `eaa438eba3a2592d0cf2a360a6db90705a979df4df28ddd520d84df16355b3ff` | `c366fb604e8eac97d47a1a8c960a7a14a2716291b8baebbfea9bb90e57b2ddf5` | synthetic traffic, 4 requests |
+| `CA63LVEI6JSHSPX5KB7H726PCL7KFFRQZTDIKS56CLWWW37VD45S4RLK` | `4424f9234c0ab87d08abdcc82723c6e949d23a843b56d129acd3feeec6e5ba34` | not closed | orphaned by a failed spike run; 1 XLM still locked; not ingested into the demo data |
+| `CDDKER5546UAYXOAFHBWBND6GBPJ75S4I4ERA7SLWHQNGTWSHN3I6A5U` | `1f0d4fb31414dbaa0dfe83fc83764e947c90fc113afeba1b21ab7bb18758173a` | not closed | orphaned by a failed spike run; 1 XLM still locked; not ingested into the demo data |
+
 Other: channel contract code (wasm) `f9b7fdf860ce427097226f45f72b336763ca55d46c967076a94eb9682d8c484b`, TTL extended in `815d9be6a960187a5143edf4d3df1303a8ae29d8fa043f85307a579262d48820` (live until ledger 6917673). Token: native XLM via its SAC `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`.
+
+Deliberately **not** listed as evidence: the `npm run check:stellar` smoke-test payments (plain classic XLM payments that only prove the environment works) and Friendbot funding transactions.
 
 ## What is mocked or unfinished
 
@@ -164,7 +181,7 @@ Other: channel contract code (wasm) `f9b7fdf860ce427097226f45f72b336763ca55d46c9
 - Only USDC and XLM SACs are registered assets; transfers of other tokens are classified `other` and never guessed.
 - Facilitator detection relies on a cached signer list from one facilitator (x402.org); signers can rotate (see Limits).
 - The `closing` channel status is inferred and untested on real data; `top_up` is not exercised (the contract emits no top-up event).
-- Sponsored MPP charges (`feePayer`) are not tested.
+- Sponsored MPP charges: one configuration was tested (merchant envelope signer + separate fee-bump signer). It needed a spike-only shim because `@stellar/mpp` 0.7.1 with SDK 15.1.0 cannot decode the Protocol 30 testnet ledger header in the sponsored client path (details in FINDINGS). The traffic generator does not make sponsored charges.
 - Receipts are trusted as the merchant's claim; the API is meant to run on localhost (bind 127.0.0.1, optional bearer token). There is no multi-tenant auth.
 - `node:sqlite` is still marked experimental by Node; npm scripts hide that one warning.
 - `src/index.js` is an unused placeholder from the initial scaffold; `npm start` runs the demo.

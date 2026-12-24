@@ -1,0 +1,50 @@
+{
+  "hash": "f9be4c245d411d0e28f687fed72b7dfafd51330d717ad3dd3576724794349185",
+  "explorer": "https://stellar.expert/explorer/testnet/tx/f9be4c245d411d0e28f687fed72b7dfafd51330d717ad3dd3576724794349185",
+  "status": "SUCCESS",
+  "ledger": 6418962,
+  "createdAt": "1798118469",
+  "feeBump": true,
+  "feeSourceAccount": "GASOZGJHFK5P53X7DBXGD77UQI25NPTJDJZZYT4TLX6BSS3MMHCX3E7B",
+  "outerFeeStroops": "324602",
+  "sourceAccount": "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
+  "innerHash": "0bf01cea4f5a8426509a5be8032ab53dfdb557c0c188959a47b97e44ebfc0015",
+  "memo": null,
+  "operations": [
+    {
+      "type": "invokeHostFunction",
+      "source": null,
+      "hostFunction": "invoke_contract",
+      "contract": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "function": "transfer",
+      "args": [
+        "GBGJ2AOGHQR6OHV7TIYVD45OYR5UDPCWTJSLT6JGNX45UZLFLX3PNG4F",
+        "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
+        "1000000"
+      ],
+      "auth": [
+        {
+          "credentials": "address",
+          "address": "GBGJ2AOGHQR6OHV7TIYVD45OYR5UDPCWTJSLT6JGNX45UZLFLX3PNG4F",
+          "signatureExpirationLedger": 6419021
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "type": "contract",
+      "contractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "topics": [
+        "transfer",
+        "GBGJ2AOGHQR6OHV7TIYVD45OYR5UDPCWTJSLT6JGNX45UZLFLX3PNG4F",
+        "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
+        "native"
+      ],
+      "data": "1000000"
+    }
+  ],
+  "eventsSource": "rpc events.contractEventsXdr",
+  "returnValue": "void",
+  "decoderVersion": 1
+}

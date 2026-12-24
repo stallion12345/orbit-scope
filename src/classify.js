@@ -14,8 +14,10 @@
 //  R3 x402        fee bump; inner source AND fee source in the facilitator set; single SAC
 //                 transfer on a registered asset authorised by the payer's address credential -> x402 / probable
 //  R4 transfer    single SAC transfer on a registered asset, no other marker                   -> transfer / unclassified
+//                 (rules .2: a sponsored submission - fee bump or a source other than the payer - is described in
+//                 the evidence, e.g. a sponsored MPP charge; class and tier do not change)
 //  R5 other       anything else                                                                -> other / unclassified
-export const RULE_VERSION = 'rules-2026-12-24.1';
+export const RULE_VERSION = 'rules-2026-12-24.2';
 export const CLASSES = Object.freeze(['failed', 'mpp_channel_open', 'contract_deploy', 'mpp_channel_close', 'x402', 'transfer', 'other']);
 
 const LIFECYCLE_TOPICS = new Set(['close', 'withdraw', 'refund']);
@@ -122,7 +124,17 @@ export function classify(tx, ctx) {
       ]);
     }
 
-    const ev = [`R4: plain SAC transfer`, ...base];
+    const sponsored = tx.feeBump || from !== tx.sourceAccount;
+    const ev = [sponsored ? 'R4: SAC transfer submitted by a sponsor (no protocol marker)' : 'R4: plain SAC transfer', ...base];
+    if (sponsored) {
+      // Observed on 2026-12-24 for a sponsored MPP charge (server feePayer): fee bump + server account as inner
+      // source + payer signs only an auth entry. x402 has the same shape; only the submitting accounts differ.
+      ev.push(
+        `sponsored submission: ${tx.feeBump ? `fee bump paid by ${tx.feeSourceAccount}, ` : ''}inner source ${tx.sourceAccount}${tx.sourceAccount === to ? ' (the payee itself)' : ''}; ` +
+        `payer ${from} ${auth ? `authorised with a Soroban '${auth.credentials}' credential` : 'did not sign the envelope'}`,
+        'this shape matches a sponsored MPP charge (server feePayer) and also x402; it is not labelled either way because the submitting accounts are not known facilitators',
+      );
+    }
     if (srcFac || (tx.feeSourceAccount && fac.has(tx.feeSourceAccount))) {
       const missing = [];
       if (!tx.feeBump) missing.push('it is not a fee bump');

@@ -45,9 +45,9 @@ test('seeded demo: payments show class, tier, effectiveTier, evidence, origin', 
   await withApi(async ({ get }) => {
     const health = await get('/api/health');
     assert.equal(health.notice, 'Testnet XLM, no monetary value');
-    assert.equal(health.rawTransactions, 5);
+    assert.equal(health.rawTransactions, 6);
     const { payments } = await get('/api/payments');
-    assert.equal(payments.length, 5);
+    assert.equal(payments.length, 6);
     const by = Object.fromEntries(payments.map((p) => [p.txHash, p]));
     for (const p of payments) {
       assert.equal(p.origin, 'recorded');
@@ -55,12 +55,13 @@ test('seeded demo: payments show class, tier, effectiveTier, evidence, origin', 
       assert.ok(p.class && p.tier && p.effectiveTier);
     }
     // recorded mpp-charge receipts confirm the two charges
-    for (const l of ['mpp-charge-pull', 'mpp-charge-push']) {
-      assert.equal(by[FIXTURES[l]].tier, 'unclassified');
-      assert.equal(by[FIXTURES[l]].effectiveTier, 'confirmed');
-      assert.equal(by[FIXTURES[l]].effectiveClass, 'mpp_charge');
-      assert.equal(by[FIXTURES[l]].amount.display, '0.1000000 XLM');
-      assert.equal(by[FIXTURES[l]].asset.symbol, 'XLM');
+    const SPONSORED = 'f9be4c245d411d0e28f687fed72b7dfafd51330d717ad3dd3576724794349185';
+    for (const h of [FIXTURES['mpp-charge-pull'], FIXTURES['mpp-charge-push'], SPONSORED]) {
+      assert.equal(by[h].tier, 'unclassified');
+      assert.equal(by[h].effectiveTier, 'confirmed');
+      assert.equal(by[h].effectiveClass, 'mpp_charge');
+      assert.equal(by[h].amount.display, '0.1000000 XLM');
+      assert.equal(by[h].asset.symbol, 'XLM');
     }
     // no x402 receipt was recorded: stays probable
     assert.equal(by[FIXTURES.x402].effectiveTier, 'probable');
@@ -80,8 +81,8 @@ test('channels and reconciliation summary per asset', async () => {
     assert.equal(summary.assets.length, 1);
     assert.equal(summary.assets[0].asset.symbol, 'XLM');
     const s = summary.assets[0].bySubject;
-    assert.equal(s.receipt.matched.count, 2);
-    assert.equal(s.receipt.matched.observed.baseUnits, '2000000');
+    assert.equal(s.receipt.matched.count, 3);
+    assert.equal(s.receipt.matched.observed.baseUnits, '3000000');
     assert.equal(s.receipt.session_settled.count, 3);
     assert.equal(s.receipt.session_settled.expected.baseUnits, '3000000');
     assert.equal(s.channel.session_settled.count, 1);
@@ -91,14 +92,14 @@ test('channels and reconciliation summary per asset', async () => {
     assert.equal(s.tx.unreported.observed.baseUnits, '1000000');
     assert.equal((await get('/api/reconciliation/summary?asset=USDC')).assets.length, 0);
     const { receipts } = await get('/api/receipts');
-    assert.equal(receipts.length, 5);
+    assert.equal(receipts.length, 6);
     assert.ok(receipts.every((r) => r.reconciliation && r.origin === 'recorded'));
   });
 });
 
 test('asset and origin filters', async () => {
   await withApi(async ({ url, get }) => {
-    assert.equal((await get('/api/payments?asset=XLM')).count, 5);
+    assert.equal((await get('/api/payments?asset=XLM')).count, 6);
     assert.equal((await get('/api/payments?asset=USDC')).count, 0);
     assert.equal((await get('/api/payments?origin=synthetic')).count, 0);
     assert.equal((await fetch(`${url}/api/payments?asset=BTC`)).status, 400);
@@ -122,7 +123,7 @@ test('POST /api/receipts: created, idempotent, conflict, validation, reconciliat
     assert.equal(r2.status, 200);
     assert.equal((await r2.json()).status, 'exists');
     assert.equal((await post(url, { ...body, amount: '2' })).status, 409);
-    assert.equal((await get('/api/receipts')).count, 6);
+    assert.equal((await get('/api/receipts')).count, 7);
 
     const bad = await post(url, { ...body, receiptId: 'bad', amount: '1.5' });
     assert.equal(bad.status, 400);
@@ -168,10 +169,10 @@ test('seeding is idempotent', () => {
   const store = openDb(':memory:');
   const a = seedFixtures(store, { watch });
   const b = seedFixtures(store, { watch });
-  assert.deepEqual(a.receipts, { created: 5, exists: 0, conflict: 0 });
-  assert.deepEqual(b.receipts, { created: 0, exists: 5, conflict: 0 });
-  assert.equal(store.countRawTx(), 5);
-  assert.equal(store.listReceipts().length, 5);
+  assert.deepEqual(a.receipts, { created: 6, exists: 0, conflict: 0 });
+  assert.deepEqual(b.receipts, { created: 0, exists: 6, conflict: 0 });
+  assert.equal(store.countRawTx(), 6);
+  assert.equal(store.listReceipts().length, 6);
   assert.equal(store.listReconciliation().length, a.reconciliationResults);
 });
 
@@ -199,8 +200,8 @@ test('dashboard data: origins, meta, attention list, payment and channel summari
 
   await withApi(async ({ get }) => {
     const h = await get('/api/health');
-    assert.deepEqual(h.origins.transactions, { live: 0, recorded: 5, synthetic: 0 });
-    assert.deepEqual(h.origins.receipts, { live: 0, recorded: 5, synthetic: 0 });
+    assert.deepEqual(h.origins.transactions, { live: 0, recorded: 6, synthetic: 0 });
+    assert.deepEqual(h.origins.receipts, { live: 0, recorded: 6, synthetic: 0 });
     const m = await get('/api/meta');
     assert.equal(m.tierHelp.probable, TIER_HELP.probable);
     assert.equal(m.staleAfterSeconds, 3600);
@@ -214,14 +215,14 @@ test('dashboard data: origins, meta, attention list, payment and channel summari
     const s = await get('/api/reconciliation/summary');
     const xlm = s.payments.assets.find((a) => a.asset.symbol === 'XLM');
     assert.deepEqual(Object.fromEntries(Object.entries(xlm.byTier).map(([t, v]) => [t, [v.count, v.total.baseUnits]])), {
-      confirmed: [2, '2000000'], structural: [2, '13000000'], probable: [1, '1000000'],
+      confirmed: [3, '3000000'], structural: [2, '13000000'], probable: [1, '1000000'],
     });
     const { channels } = await get('/api/channels');
     assert.equal(channels[0].reconciliation.status, 'session_settled');
     assert.equal(channels[0].reconciliation.reportedTotal.display, '0.3000000 XLM');
     assert.equal(channels[0].reconciliation.settled.display, '0.3000000 XLM');
     const { payments } = await get('/api/payments?tier=confirmed');
-    assert.equal(payments.length, 2);
+    assert.equal(payments.length, 3);
     assert.ok(payments.every((p) => p.label === 'MPP charge (confirmed by receipt)'));
     // a plain transfer is never labelled as an MPP/agent payment without a receipt
     const probable = (await get('/api/payments?tier=probable')).payments;
