@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OrbitScope: agent payments on Stellar testnet</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#payments">Skip to payments</a>
+
+  <header class="banner" aria-label="Data source">
+    <div class="banner-inner">
+      <div>
+        <h1>OrbitScope</h1>
+        <p class="subtitle">Observability for AI-agent payments on Stellar (x402 and MPP)</p>
+      </div>
+      <div class="banner-facts">
+        <p class="notice" id="notice">Testnet XLM, no monetary value</p>
+        <p id="origins" aria-live="polite">Loading data origins…</p>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="summary" aria-labelledby="summary-h">
+      <h2 id="summary-h">Summary</h2>
+      <p class="note">Totals are per asset. Amounts in different assets are never added together.</p>
+      <div id="summary-body" class="cards" aria-live="polite"><p class="state">Loading summary…</p></div>
+    </section>
+
+    <section id="exceptions" aria-labelledby="exceptions-h">
+      <h2 id="exceptions-h">Needs attention</h2>
+      <p class="note">Receipts that do not match the ledger, duplicate claims, and channels still holding funds.</p>
+      <div id="exceptions-body" aria-live="polite"><p class="state">Loading exceptions…</p></div>
+    </section>
+
+    <section id="payments" aria-labelledby="payments-h">
+      <h2 id="payments-h">Payments</h2>
+      <form id="filters" class="filters" aria-label="Payment filters">
+        <label>Asset
+          <select name="asset">
+            <option value="all">All</option>
+            <option value="XLM">XLM</option>
+            <option value="USDC">USDC</option>
+          </select>
+        </label>
+        <label>Origin
+          <select name="origin">
+            <option value="all">All</option>
+            <option value="recorded">Recorded</option>
+            <option value="synthetic">Synthetic</option>
+            <option value="live">Live</option>
+          </select>
+        </label>
+        <label>Tier
+          <select name="tier">
+            <option value="all">All</option>
+            <option value="confirmed">Confirmed</option>
+            <option value="probable">Probable</option>
+            <option value="structural">Structural</option>
+            <option value="unclassified">Unclassified</option>
+          </select>
+        </label>
+      </form>
+      <details class="legend">
+        <summary>What the tiers mean</summary>
+        <dl id="tier-legend"></dl>
+      </details>
+      <p id="payments-count" class="note" aria-live="polite"></p>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="payments-h">
+        <table id="payments-table">
+          <thead>
+            <tr>
+              <th scope="col">Details</th>
+              <th scope="col">Time (UTC)</th>
+              <th scope="col">Class</th>
+              <th scope="col">Tier</th>
+              <th scope="col">Asset</th>
+              <th scope="col" class="num">Amount</th>
+              <th scope="col">Payer</th>
+              <th scope="col">Payee</th>
+              <th scope="col">Origin</th>
+              <th scope="col">Explorer</th>
+            </tr>
+          </thead>
+          <tbody id="payments-body"><tr><td colspan="10" class="state">Loading payments…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="channels" aria-labelledby="channels-h">
+      <h2 id="channels-h">Channels</h2>
+      <p class="note" id="channels-note"></p>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="channels-h">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Channel</th>
+              <th scope="col">Status</th>
+              <th scope="col" class="num">Deposit</th>
+              <th scope="col" class="num">Withdrawn</th>
+              <th scope="col" class="num">Refunded</th>
+              <th scope="col" class="num">Reported total</th>
+              <th scope="col" class="num">Settled</th>
+              <th scope="col">Reconciliation</th>
+              <th scope="col">Open / close</th>
+            </tr>
+          </thead>
+          <tbody id="channels-body"><tr><td colspan="9" class="state">Loading channels…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="evidence" aria-labelledby="evidence-title">
+    <div class="dialog-head">
+      <h2 id="evidence-title">Evidence</h2>
+      <button type="button" id="evidence-close" class="close">Close</button>
+    </div>
+    <div id="evidence-body"></div>
+  </dialog>
+
+  <footer>
+    <p>Stellar testnet only. Data from the Stellar RPC and merchant-reported receipts. Explorer links open stellar.expert.</p>
+  </footer>
+</body>
+</html>

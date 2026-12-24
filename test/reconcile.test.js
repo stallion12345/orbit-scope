@@ -123,15 +123,55 @@ test('closed channel with no session receipts is unreported', () => {
   assert.equal(statusOf(run(), CHANNEL), 'unreported');
 });
 
-test('stale_channel with locked amount, session_open inside the waiting period', () => {
-  const open = { ...closedChannel, status: 'open', withdrawn: '0', refunded: '0', close_tx: null };
-  const stale = run({ channels: [open], latestLedger: { value: 6417211, source: 'test' } });
-  assert.equal(statusOf(stale, CHANNEL), 'stale_channel');
-  assert.equal(stale.results.find((r) => r.subjectId === CHANNEL).evidence.lockedAmount, '10000000');
-  const fresh = run({ channels: [open], latestLedger: { value: 6417209, source: 'test' } });
-  assert.equal(statusOf(fresh, CHANNEL), 'session_open');
-  const closing = run({ channels: [{ ...open, status: 'closing' }], latestLedger: { value: 6417300, source: 'test' } });
-  assert.equal(closing.results.find((r) => r.subjectId === CHANNEL).evidence.channelStatusInferred, true);
+const OPEN_AT = '2026-12-24T10:54:44.000Z';
+const openChannel = { ...closedChannel, status: 'open', withdrawn: '0', refunded: '0', close_tx: null, open_at: OPEN_AT };
+const at = (seconds) => Date.parse(OPEN_AT) + seconds * 1000;
+
+test('refundable_channel: the contract refund waiting period has elapsed (locked amount reported)', () => {
+  const r = run({ channels: [openChannel], latestLedger: { value: 6417211, source: 'test' }, now: at(60) });
+  assert.equal(statusOf(r, CHANNEL), 'refundable_channel');
+  const ev = r.results.find((x) => x.subjectId === CHANNEL).evidence;
+  assert.equal(ev.lockedAmount, '10000000');
+  assert.equal(ev.refundable, true);
+  assert.equal(ev.ageSeconds, 60);
+});
+
+test('session_open inside the waiting period and below the stale threshold', () => {
+  const r = run({ channels: [openChannel], latestLedger: { value: 6417209, source: 'test' }, now: at(30) });
+  assert.equal(statusOf(r, CHANNEL), 'session_open');
+});
+
+test('stale_channel only past the configured age threshold (default 1 hour), and it is labelled as configured', () => {
+  const justUnder = run({ channels: [openChannel], latestLedger: { value: 6417211, source: 'test' }, now: at(3600) });
+  assert.equal(statusOf(justUnder, CHANNEL), 'refundable_channel');
+  const over = run({ channels: [openChannel], latestLedger: { value: 6417211, source: 'test' }, now: at(3601) });
+  assert.equal(statusOf(over, CHANNEL), 'stale_channel');
+  const ev = over.results.find((x) => x.subjectId === CHANNEL).evidence;
+  assert.equal(ev.staleAfterSeconds, 3600);
+  assert.equal(ev.staleThresholdIsConfigured, true);
+  assert.equal(ev.lockedAmount, '10000000');
+  assert.ok(ev.reasons.some((s) => s.includes('configured threshold')));
+  assert.ok(ev.reasons.some((s) => s.includes('refund waiting period has also elapsed')));
+  // configurable
+  const custom = run({ channels: [openChannel], latestLedger: { value: 6417209, source: 'test' }, now: at(120), staleAfterSeconds: 60 });
+  assert.equal(statusOf(custom, CHANNEL), 'stale_channel');
+  assert.throws(() => run({ staleAfterSeconds: 0 }), RangeError);
+});
+
+test('unknown open time or latest ledger: neither threshold is guessed', () => {
+  const r = run({ channels: [{ ...openChannel, open_at: null }], latestLedger: { value: null, source: 'test' }, now: at(99999) });
+  assert.equal(statusOf(r, CHANNEL), 'session_open');
+  const ev = r.results.find((x) => x.subjectId === CHANNEL).evidence;
+  assert.ok(ev.reasons.some((s) => s.includes('open time unknown')));
+  const closing = run({ channels: [{ ...openChannel, status: 'closing' }], latestLedger: { value: 6417300, source: 'test' }, now: at(10) });
+  assert.equal(closing.results.find((x) => x.subjectId === CHANNEL).evidence.channelStatusInferred, true);
+});
+
+test('CHANNEL_STALE_AFTER_SECONDS env parsing', async () => {
+  const { staleAfterSecondsFromEnv } = await import('../src/reconcile-run.js');
+  assert.equal(staleAfterSecondsFromEnv({}), 3600);
+  assert.equal(staleAfterSecondsFromEnv({ CHANNEL_STALE_AFTER_SECONDS: '600' }), 600);
+  for (const bad of ['0', '-1', '1.5', 'abc']) assert.throws(() => staleAfterSecondsFromEnv({ CHANNEL_STALE_AFTER_SECONDS: bad }), RangeError);
 });
 
 test('session receipts for unknown channels or the wrong asset/merchant', () => {

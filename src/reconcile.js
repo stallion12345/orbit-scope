@@ -17,12 +17,15 @@
 // Sessions (mpp-session receipts reference the channel contract ID):
 //   session_settled         channel closed and reported total == withdrawn amount
 //   session_total_mismatch  channel closed and reported total != withdrawn amount
-//   stale_channel           channel not closed and latest ledger > open ledger + refund_waiting_period; locked
-//                           amount = deposit - withdrawn - refunded
-//   session_open            (addition) channel not closed and still inside the refund waiting period
+//   refundable_channel      channel not closed and latest ledger > open ledger + refund_waiting_period (the
+//                           contract's own waiting period has elapsed); locked = deposit - withdrawn - refunded
+//   stale_channel           channel not closed and open longer than a CONFIGURED age (staleAfterSeconds, default
+//                           3600, env CHANNEL_STALE_AFTER_SECONDS); takes precedence over refundable
+//   session_open            (addition) channel not closed, neither refundable nor stale
+// `now` (ms) and `channels[].open_at` (ISO time of the open tx) are inputs, so the function stays pure.
 //   unreported              channel closed with a withdrawal but no session receipts
 //   not_found / asset_mismatch / recipient_mismatch for individual session receipts that do not fit their channel
-export const RECON_VERSION = 'recon-2026-12-24.1';
+export const RECON_VERSION = 'recon-2026-12-24.2';
 
 const sum = (xs) => xs.reduce((s, x) => s + x, 0n);
 const transferAmount = (data) => BigInt(typeof data === 'object' && data !== null ? data.amount : data);
@@ -47,7 +50,10 @@ export function sacTransfers(tx, isRegistered) {
  * @param {(key:object)=>boolean} input.isRegisteredAsset
  * @returns {{ results: object[], confirmations: {txHash:string, receiptId:string}[] }}
  */
-export function reconcile({ receipts, txs, payments, channels, merchants, latestLedger, network, isRegisteredAsset }) {
+export const DEFAULT_STALE_AFTER_SECONDS = 3600;
+
+export function reconcile({ receipts, txs, payments, channels, merchants, latestLedger, network, isRegisteredAsset, now = null, staleAfterSeconds = DEFAULT_STALE_AFTER_SECONDS }) {
+  if (!Number.isSafeInteger(staleAfterSeconds) || staleAfterSeconds <= 0) throw new RangeError(`staleAfterSeconds must be a positive integer, got ${staleAfterSeconds}`);
   const results = [];
   const confirmations = [];
   const registered = (assetId) => isRegisteredAsset({ chain: 'stellar', network, assetId });
@@ -187,22 +193,41 @@ export function reconcile({ receipts, txs, payments, channels, merchants, latest
         status = 'session_total_mismatch';
         reasons.push(`reported total ${reported} differs from the ${withdrawn} withdrawn at close`);
       }
-    } else if (latestLedger.value === null) {
-      status = 'session_open';
-      reasons.push('latest ledger unknown; staleness not evaluated');
-    } else if (ch.open_ledger !== null && ch.refund_waiting_period !== null && latestLedger.value > ch.open_ledger + ch.refund_waiting_period) {
-      status = 'stale_channel';
-      reasons.push(`not closed; latest ledger ${latestLedger.value} (${latestLedger.source}) is past open ledger ${ch.open_ledger} + refund_waiting_period ${ch.refund_waiting_period}; ${locked} base units still locked`);
     } else {
-      status = 'session_open';
-      reasons.push(`not closed; still inside the refund waiting period (latest ledger ${latestLedger.value}, ${latestLedger.source})`);
+      // Not closed. Two independent checks:
+      //  refundable: derived from the CONTRACT's refund waiting period (ledgers since open)
+      //  stale:      a CONFIGURED age threshold (staleAfterSeconds, default 1 hour) since the open tx closed
+      const refundable = latestLedger.value !== null && ch.open_ledger !== null && ch.refund_waiting_period !== null &&
+        latestLedger.value > ch.open_ledger + ch.refund_waiting_period;
+      const openedMs = ch.open_at ? Date.parse(ch.open_at) : NaN;
+      const ageSeconds = Number.isFinite(openedMs) && Number.isFinite(now) ? Math.floor((now - openedMs) / 1000) : null;
+      const stale = ageSeconds !== null && ageSeconds > staleAfterSeconds;
+      facts.refundable = refundable;
+      facts.ageSeconds = ageSeconds;
+      facts.staleAfterSeconds = staleAfterSeconds;
+      facts.staleThresholdIsConfigured = true;
+      if (stale) {
+        status = 'stale_channel';
+        reasons.push(`not closed and open for ${ageSeconds} s, longer than the configured threshold of ${staleAfterSeconds} s (CHANNEL_STALE_AFTER_SECONDS); ${locked} base units still locked`);
+      } else if (refundable) {
+        status = 'refundable_channel';
+        reasons.push(`not closed; latest ledger ${latestLedger.value} (${latestLedger.source}) is past open ledger ${ch.open_ledger} + refund_waiting_period ${ch.refund_waiting_period}, so the contract's refund waiting period has elapsed; ${locked} base units still locked`);
+      } else {
+        status = 'session_open';
+        reasons.push(latestLedger.value === null
+          ? 'not closed; latest ledger unknown, refund waiting period not evaluated'
+          : `not closed; still inside the refund waiting period (latest ledger ${latestLedger.value}, ${latestLedger.source})`);
+      }
+      if (stale && refundable) reasons.push("the contract's refund waiting period has also elapsed");
+      if (ageSeconds === null) reasons.push('open time unknown; the configured stale threshold was not evaluated');
     }
     if (ch.status === 'closing') reasons.push("channel status 'closing' is inferred: close_start has not been observed on a real transaction");
+    const holdsFunds = status === 'stale_channel' || status === 'refundable_channel';
     push({
       subjectType: 'channel', subjectId: ch.contract_id, status, asset,
       expectedAmount: rs.length ? reported.toString() : null,
-      observedAmount: status === 'stale_channel' ? locked.toString() : withdrawn.toString(),
-      evidence: { ...facts, reasons, ...(status === 'stale_channel' ? { lockedAmount: locked.toString() } : {}) },
+      observedAmount: holdsFunds ? locked.toString() : withdrawn.toString(),
+      evidence: { ...facts, reasons, ...(holdsFunds ? { lockedAmount: locked.toString() } : {}) },
     });
     for (const r of rs) {
       push({

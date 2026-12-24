@@ -174,3 +174,65 @@ test('seeding is idempotent', () => {
   assert.equal(store.listReceipts().length, 5);
   assert.equal(store.listReconciliation().length, a.reconciliationResults);
 });
+
+test('dashboard is served with a strict CSP and the JSON index moved to /api', async () => {
+  await withApi(async ({ url, get }) => {
+    const page = await fetch(`${url}/`);
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get('content-type'), /text\/html/);
+    assert.match(page.headers.get('content-security-policy'), /default-src 'self'/);
+    assert.match(await page.text(), /Testnet XLM, no monetary value/);
+    for (const f of ['/app.js', '/styles.css']) assert.equal((await fetch(url + f)).status, 200, f);
+    assert.equal((await get('/api')).endpoints.length > 0, true);
+    assert.equal((await fetch(`${url}/api/nope`)).status, 404);
+  });
+});
+
+test('dashboard data: origins, meta, attention list, payment and channel summaries', async () => {
+  const { TIER_HELP, needsAttention } = await import('../src/views.js');
+  assert.equal(TIER_HELP.probable, 'probable: submitted by a known x402 facilitator, not confirmed by a receipt');
+  assert.equal(needsAttention({ status: 'amount_mismatch', subject_type: 'receipt' }), true);
+  assert.equal(needsAttention({ status: 'refundable_channel', subject_type: 'channel' }), true);
+  assert.equal(needsAttention({ status: 'refundable_channel', subject_type: 'receipt' }), false, 'channel statuses are listed once, on the channel');
+  assert.equal(needsAttention({ status: 'matched', subject_type: 'receipt' }), false);
+  assert.equal(needsAttention({ status: 'unreported', subject_type: 'tx' }), false);
+
+  await withApi(async ({ get }) => {
+    const h = await get('/api/health');
+    assert.deepEqual(h.origins.transactions, { live: 0, recorded: 5, synthetic: 0 });
+    assert.deepEqual(h.origins.receipts, { live: 0, recorded: 5, synthetic: 0 });
+    const m = await get('/api/meta');
+    assert.equal(m.tierHelp.probable, TIER_HELP.probable);
+    assert.equal(m.staleAfterSeconds, 3600);
+    assert.match(m.staleThresholdNote, /configured threshold/);
+    // the recorded data has no exceptions
+    assert.equal((await get('/api/reconciliation?attention=1')).count, 0);
+    const all = await get('/api/reconciliation');
+    assert.ok(all.results.every((r) => typeof r.needsAttention === 'boolean' && r.statusHelp));
+    const unreported = all.results.find((r) => r.status === 'unreported');
+    assert.equal(unreported.link, `https://stellar.expert/explorer/testnet/tx/${FIXTURES.x402}`);
+    const s = await get('/api/reconciliation/summary');
+    const xlm = s.payments.assets.find((a) => a.asset.symbol === 'XLM');
+    assert.deepEqual(Object.fromEntries(Object.entries(xlm.byTier).map(([t, v]) => [t, [v.count, v.total.baseUnits]])), {
+      confirmed: [2, '2000000'], structural: [2, '13000000'], probable: [1, '1000000'],
+    });
+    const { channels } = await get('/api/channels');
+    assert.equal(channels[0].reconciliation.status, 'session_settled');
+    assert.equal(channels[0].reconciliation.reportedTotal.display, '0.3000000 XLM');
+    assert.equal(channels[0].reconciliation.settled.display, '0.3000000 XLM');
+    const { payments } = await get('/api/payments?tier=confirmed');
+    assert.equal(payments.length, 2);
+    assert.ok(payments.every((p) => p.label === 'MPP charge (confirmed by receipt)'));
+    // a plain transfer is never labelled as an MPP/agent payment without a receipt
+    const probable = (await get('/api/payments?tier=probable')).payments;
+    assert.equal(probable[0].label, 'x402 payment');
+  });
+});
+
+test('a transfer without a receipt is labelled as a plain transfer', async () => {
+  const { paymentView } = await import('../src/views.js');
+  const v = paymentView({ tx_hash: 'a'.repeat(64), class: 'transfer', tier: 'unclassified', confirmed_receipt_id: null, evidence: [], asset_id: null, amount: null });
+  assert.equal(v.effectiveClass, 'transfer');
+  assert.equal(v.label, 'Transfer (no protocol marker)');
+  assert.match(v.tierHelp, /not known to be an agent or MPP payment/);
+});

@@ -23,7 +23,8 @@
     "api": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/api.js",
     "traffic": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/traffic.js",
     "doctor": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/doctor.js",
-    "scan:secrets": "node scripts/scan-secrets.js"
+    "scan:secrets": "node scripts/scan-secrets.js",
+    "screenshots": "node scripts/screenshots.js"
   },
   "dependencies": {
     "@stellar/mpp": "0.7.1",

@@ -10,7 +10,23 @@ OrbitScope watches the Stellar testnet ledger, stores raw transactions, classifi
 - **Classification** (pure, versioned rules in `src/classify.js`): every transaction gets a class, a tier and the reasons it was chosen.
 - **Receipts** (`POST /api/receipts`): merchants report what they were paid. A small reporting helper (`src/middleware/report.js`) does this from a merchant server.
 - **Reconciliation** (pure, in `src/reconcile.js`): each receipt is compared with the ledger (matched, not_found, failed_on_chain, amount/recipient/asset/payer mismatch, duplicate_reference); unreported transfers and session totals are checked too.
-- **JSON API** (Express): payments, channels, receipts and a per-asset reconciliation summary. **The dashboard is not built yet.**
+- **JSON API** (Express): payments, channels, receipts, reconciliation results and a per-asset summary.
+- **Dashboard** (plain HTML/CSS/JS in `public/`, served by the same Express server, no build step): data-origin banner, per-asset summary, exceptions first, payments with filters and an evidence panel, and channels.
+
+### Dashboard
+
+![Dashboard with recorded and synthetic data](docs/screenshots/live-desktop.png)
+
+- **Banner**: how many transactions and receipts are `recorded`, `synthetic` and `live`, and "Testnet XLM, no monetary value".
+- **Summary**: per-asset totals only (amounts in different assets are never added), counts by effective tier and by reconciliation status. Amounts are formatted on the server with `formatAmount` and the asset registry; the browser does no money math.
+- **Needs attention**: amount/payer/recipient/asset mismatches, `not_found`, `failed_on_chain`, `duplicate_reference`, `session_total_mismatch`, and `refundable_channel` / `stale_channel`, each with its evidence and a stellar.expert link.
+- **Payments**: time, class, tier badge, asset (symbol; contract ID on hover), amount, payer, payee, origin and explorer link, filterable by asset, origin and tier. "Evidence" (or clicking the row) opens a panel with every reason the classifier used, the rule version and the receipts for that transaction. Deep link: `/#tx=<hash>`.
+- **Channels**: deposit, withdrawn, refunded, status (`closing` is marked inferred), reported total vs settled amount.
+- The class label comes only from `effectiveClass`: a plain transfer shows as "Transfer (no protocol marker)" and is only called an MPP charge after a matching receipt confirms it. Every tier badge has a plain-language tooltip on hover and keyboard focus.
+- Accessibility: semantic tables, labelled filters, a native `<dialog>` (Esc closes it), visible focus outlines, focusable scroll regions for wide tables, and a phone layout down to 390 px.
+- Security: all API data is inserted with `textContent` (receipts are untrusted input), and a strict Content-Security-Policy allows only the app's own files.
+
+Screenshots in `docs/screenshots/`: `demo-desktop.png` (offline `npm start`), `live-desktop.png` (recorded + synthetic data with exceptions), `evidence-panel.png`, `phone.png`, `phone-evidence.png`. Regenerate them with `npm run screenshots` while the demo runs on port 3200 (`PORT=3200 npm start`) and the live API on port 3201. The script drives a locally installed Edge or Chrome through the DevTools protocol; Playwright is not used (not installed).
 
 ### Limits: what can and cannot be known (stated plainly)
 
@@ -43,9 +59,13 @@ npm install
 npm start
 ```
 
-`npm start` (same as `npm run demo`) creates `data/demo.db`, loads the committed real testnet transactions from `docs/spike-raw/` (origin `recorded`), derives, reconciles and serves the API on http://127.0.0.1:3000:
+`npm start` (same as `npm run demo`) creates `data/demo.db`, loads the committed real testnet transactions from `docs/spike-raw/` (origin `recorded`), derives, reconciles and serves the dashboard on **http://127.0.0.1:3000/** and the API under `/api`:
 
+- http://127.0.0.1:3000/ (dashboard)
+- http://127.0.0.1:3000/api (endpoint list)
 - http://127.0.0.1:3000/api/health
+- http://127.0.0.1:3000/api/meta (tier and status explanations, thresholds)
+- http://127.0.0.1:3000/api/reconciliation (`?attention=1` for exceptions only)
 - http://127.0.0.1:3000/api/payments (filters: `?asset=all|XLM|USDC`, `?origin=live|recorded|synthetic`)
 - http://127.0.0.1:3000/api/channels
 - http://127.0.0.1:3000/api/receipts
@@ -81,7 +101,13 @@ npm run traffic                              # synthetic testnet payments and fa
 npm run check:stellar                        # smoke test: 1 XLM agent -> merchant
 ```
 
-Optional settings: `ORBITSCOPE_DB` (database path), `PORT`/`HOST` (API, default 127.0.0.1:3000), `RECEIPT_TOKEN` (if set, `POST /api/receipts` requires `Authorization: Bearer <token>`), `WATCH_MERCHANTS` (extra comma-separated merchant accounts), `TRAFFIC_BUDGET_XLM` (default 3).
+Channel statuses in reconciliation (open channels):
+
+- `refundable_channel`: derived from the **contract's own** `refund_waiting_period`: the latest ledger is past the open ledger plus that period, so the funder could reclaim the locked funds.
+- `stale_channel`: a **configured threshold**, not a protocol rule: open longer than `CHANNEL_STALE_AFTER_SECONDS` (default 3600 = 1 hour), measured from the open transaction's close time. It takes precedence over refundable; the evidence says when both apply.
+- `session_open`: neither.
+
+Optional settings: `CHANNEL_STALE_AFTER_SECONDS` (default 3600), `ORBITSCOPE_DB` (database path), `PORT`/`HOST` (API, default 127.0.0.1:3000), `RECEIPT_TOKEN` (if set, `POST /api/receipts` requires `Authorization: Bearer <token>`), `WATCH_MERCHANTS` (extra comma-separated merchant accounts), `TRAFFIC_BUDGET_XLM` (default 3).
 
 ### Ingestion details (Stellar RPC methods and limits)
 
@@ -132,7 +158,7 @@ Other: channel contract code (wasm) `f9b7fdf860ce427097226f45f72b336763ca55d46c9
 
 ## What is mocked or unfinished
 
-- **No dashboard yet.** Only the JSON API exists.
+- The dashboard has no charts (deliberately: no made-up numbers) and no live auto-refresh; reload the page to see new data.
 - The offline demo uses **recorded** historical transactions, not a live feed. Its receipts were rebuilt from the spike's saved mppx receipts plus the spike's fixed price (see above).
 - Only Stellar **testnet**; mainnet entries in the asset registry are intentionally empty; other chains are future work.
 - Only USDC and XLM SACs are registered assets; transfers of other tokens are classified `other` and never guessed.

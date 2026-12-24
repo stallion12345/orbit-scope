@@ -37,7 +37,9 @@ Windows PowerShell 5: run commands one at a time; do not chain with `&&`; do not
 - `src/derive.js` raw_tx -> payment and channel rows (idempotent, order-independent)
 - `src/poller.js`, `src/ingest.js`, `src/rpc.js` ingestion
 - `src/receipts.js` strict receipt validation; `src/reconcile.js` pure reconciler, `RECON_VERSION`
-- `src/api.js`, `src/views.js` JSON API (`effectiveTier` = confirmed only via a matching receipt)
+- `src/api.js`, `src/views.js` JSON API (`effectiveTier` = confirmed only via a matching receipt; tier/status help texts, attention rules)
+- `public/` dashboard (plain HTML/CSS/JS, no build; insert data with textContent only; strict CSP: no inline scripts or styles)
+- `scripts/screenshots.js` dashboard screenshots via a local Edge/Chrome (DevTools protocol), `npm run screenshots`
 - `src/db.js` node:sqlite schema (STRICT tables, TEXT base-unit amounts)
 - `src/assets.js` asset registry; `src/networks.js` network-name mapping; `src/config.js` known channel wasm
 - `docs/spike-raw/` committed real testnet fixtures (also the offline demo data); `docs/FINDINGS.md` spike results

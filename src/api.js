@@ -1,71 +1,122 @@
-// Minimal JSON API (Express 5). Read endpoints plus POST /api/receipts.
+// JSON API (Express 5) plus the static dashboard in public/ (plain HTML/CSS/JS, no build step).
 // Binds to 127.0.0.1 by default. If RECEIPT_TOKEN is set, POST /api/receipts requires "Authorization: Bearer <token>".
 import express from 'express';
+import { fileURLToPath } from 'node:url';
 import { validateReceipt, ReceiptValidationError } from './receipts.js';
-import { reconcileStore } from './reconcile-run.js';
-import { paymentView, channelView, receiptView, reconciliationSummary, TESTNET_NOTICE } from './views.js';
+import { reconcileStore, staleAfterSecondsFromEnv } from './reconcile-run.js';
+import {
+  paymentView, channelView, receiptView, reconciliationSummary, reconciliationView, paymentSummary,
+  TESTNET_NOTICE, TIER_HELP, STATUS_HELP, CLASS_LABELS, ATTENTION_STATUSES,
+} from './views.js';
+import { ORIGINS } from './db.js';
 
 const ASSET_FILTERS = new Set(['all', 'XLM', 'USDC']);
+const TIER_FILTERS = new Set(['all', 'unclassified', 'probable', 'structural', 'confirmed']);
+const PUBLIC_DIR = fileURLToPath(new URL('../public/', import.meta.url));
 
 /**
  * @param {ReturnType<import('./db.js').openDb>} store
- * @param {{ merchants?: string[], receiptToken?: string|null }} [opts]
+ * @param {{ merchants?: string[], receiptToken?: string|null, staleAfterSeconds?: number }} [opts]
  */
-export function createApp(store, { merchants = [], receiptToken = process.env.RECEIPT_TOKEN || null } = {}) {
+export function createApp(store, { merchants = [], receiptToken = process.env.RECEIPT_TOKEN || null, staleAfterSeconds = staleAfterSecondsFromEnv() } = {}) {
   const app = express();
   app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    // The dashboard loads only its own files; nothing inline, nothing external.
+    res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    next();
+  });
   app.use(express.json({ limit: '16kb', strict: true }));
 
   const meta = () => ({ network: 'testnet', notice: TESTNET_NOTICE });
-  const assetFilter = (req, res) => {
-    const a = req.query.asset ?? 'all';
-    if (!ASSET_FILTERS.has(a)) {
-      res.status(400).json({ error: `asset must be one of ${[...ASSET_FILTERS].join(', ')}` });
+  const filterParam = (req, res, name, allowed) => {
+    const v = req.query[name] ?? 'all';
+    if (!allowed.has(v)) {
+      res.status(400).json({ error: `${name} must be one of ${[...allowed].join(', ')}` });
       return null;
     }
-    return a;
+    return v;
+  };
+  const originParam = (req, res) => {
+    const o = req.query.origin ?? 'all';
+    if (o !== 'all' && !ORIGINS.includes(o)) {
+      res.status(400).json({ error: `origin must be all, ${ORIGINS.join(', ')}` });
+      return null;
+    }
+    return o;
   };
   const matchesAsset = (filter, asset) => filter === 'all' || asset?.symbol === filter;
   const receiptsById = () => new Map(store.listReceipts().map((r) => [r.receipt_id, r]));
+  const countBy = (rows, key) => Object.fromEntries(ORIGINS.map((o) => [o, rows.filter((r) => r[key] === o).length]));
 
-  app.get('/', (_req, res) => res.json({
+  app.get('/api', (_req, res) => res.json({
     ...meta(),
-    service: 'OrbitScope API (dashboard not built yet)',
-    endpoints: ['GET /api/health', 'GET /api/payments?asset=all|XLM|USDC&origin=live|recorded|synthetic', 'GET /api/channels', 'GET /api/receipts', 'GET /api/reconciliation/summary', 'POST /api/receipts'],
+    service: 'OrbitScope API; dashboard at /',
+    endpoints: ['GET /api/health', 'GET /api/meta', 'GET /api/payments?asset=all|XLM|USDC&origin=all|live|recorded|synthetic&tier=all|unclassified|probable|structural|confirmed',
+      'GET /api/channels', 'GET /api/receipts', 'GET /api/reconciliation?attention=1', 'GET /api/reconciliation/summary', 'POST /api/receipts'],
   }));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ...meta(), status: 'ok', rawTransactions: store.countRawTx(), payments: store.listPayments().length, receipts: store.listReceipts().length, channels: store.listChannels().length, latestStoredLedger: store.maxStoredLedger() });
+    const payments = store.listPayments();
+    const receipts = store.listReceipts();
+    const raw = store.listRawTxHashes().map((h) => store.getRawTx(h));
+    res.json({
+      ...meta(), status: 'ok', rawTransactions: raw.length, payments: payments.length, receipts: receipts.length,
+      channels: store.listChannels().length, latestStoredLedger: store.maxStoredLedger(),
+      origins: { transactions: countBy(raw, 'origin'), receipts: countBy(receipts, 'origin') },
+    });
   });
 
+  app.get('/api/meta', (_req, res) => res.json({
+    ...meta(), tierHelp: TIER_HELP, statusHelp: STATUS_HELP, classLabels: CLASS_LABELS, attentionStatuses: ATTENTION_STATUSES,
+    staleAfterSeconds, staleThresholdNote: `"stale" is a configured threshold: open longer than ${staleAfterSeconds} s (CHANNEL_STALE_AFTER_SECONDS). "refundable" comes from the contract's own refund waiting period.`,
+    closingNote: "'closing' is inferred: close_start has not been observed on a real transaction",
+  }));
+
   app.get('/api/payments', (req, res) => {
-    const filter = assetFilter(req, res);
-    if (!filter) return;
-    const origin = req.query.origin;
-    if (origin !== undefined && !['live', 'recorded', 'synthetic'].includes(origin)) return res.status(400).json({ error: 'origin must be live, recorded or synthetic' });
+    const asset = filterParam(req, res, 'asset', ASSET_FILTERS);
+    if (!asset) return;
+    const tier = filterParam(req, res, 'tier', TIER_FILTERS);
+    if (!tier) return;
+    const origin = originParam(req, res);
+    if (!origin) return;
     const byId = receiptsById();
-    const payments = store.listPayments().map((p) => paymentView(p, byId)).filter((p) => matchesAsset(filter, p.asset) && (!origin || p.origin === origin));
-    res.json({ ...meta(), asset: filter, count: payments.length, payments });
+    const all = store.listPayments().map((p) => paymentView(p, byId));
+    const payments = all.filter((p) => matchesAsset(asset, p.asset) && (origin === 'all' || p.origin === origin) && (tier === 'all' || p.effectiveTier === tier));
+    res.json({ ...meta(), filters: { asset, origin, tier }, count: payments.length, total: all.length, payments });
   });
 
   app.get('/api/channels', (_req, res) => {
-    res.json({ ...meta(), channels: store.listChannels().map(channelView) });
+    const recon = new Map(store.listReconciliation().filter((r) => r.subject_type === 'channel').map((r) => [r.subject_id, r]));
+    res.json({ ...meta(), channels: store.listChannels().map((c) => channelView(c, recon.get(c.contract_id))) });
   });
 
   app.get('/api/receipts', (req, res) => {
-    const filter = assetFilter(req, res);
-    if (!filter) return;
+    const asset = filterParam(req, res, 'asset', ASSET_FILTERS);
+    if (!asset) return;
     const recon = new Map(store.listReconciliation().filter((r) => r.subject_type === 'receipt').map((r) => [r.subject_id, r]));
-    const receipts = store.listReceipts().map((r) => receiptView(r, recon)).filter((r) => matchesAsset(filter, r.asset));
+    const receipts = store.listReceipts().map((r) => receiptView(r, recon)).filter((r) => matchesAsset(asset, r.asset));
     res.json({ ...meta(), count: receipts.length, receipts });
   });
 
+  app.get('/api/reconciliation', (req, res) => {
+    const byId = receiptsById();
+    let rows = store.listReconciliation().map((r) => reconciliationView(r, r.subject_type === 'receipt' ? byId.get(r.subject_id) : null));
+    if (req.query.attention === '1') rows = rows.filter((r) => r.needsAttention);
+    res.json({ ...meta(), count: rows.length, results: rows });
+  });
+
   app.get('/api/reconciliation/summary', (req, res) => {
-    const filter = assetFilter(req, res);
-    if (!filter) return;
+    const asset = filterParam(req, res, 'asset', ASSET_FILTERS);
+    if (!asset) return;
     const summary = reconciliationSummary(store.listReconciliation());
-    summary.assets = summary.assets.filter((a) => matchesAsset(filter, a.asset));
-    res.json({ ...meta(), ...summary });
+    summary.assets = summary.assets.filter((a) => matchesAsset(asset, a.asset));
+    const byId = receiptsById();
+    const payments = paymentSummary(store.listPayments().map((p) => paymentView(p, byId)));
+    payments.assets = payments.assets.filter((a) => matchesAsset(asset, a.asset));
+    res.json({ ...meta(), ...summary, payments });
   });
 
   app.post('/api/receipts', (req, res) => {
@@ -79,12 +130,14 @@ export function createApp(store, { merchants = [], receiptToken = process.env.RE
     }
     const outcome = store.insertReceipt(validated.receipt, { origin: validated.origin });
     if (outcome === 'conflict') return res.status(409).json({ error: `receiptId ${validated.receipt.receiptId} already exists with a different body` });
-    if (outcome === 'created') reconcileStore(store, { merchants });
+    if (outcome === 'created') reconcileStore(store, { merchants, staleAfterSeconds });
     const rec = store.listReconciliation().find((r) => r.subject_type === 'receipt' && r.subject_id === validated.receipt.receiptId);
     res.status(outcome === 'created' ? 201 : 200).json({ status: outcome, receiptId: validated.receipt.receiptId, reconciliation: rec ? { status: rec.status, evidence: rec.evidence } : null });
   });
 
-  app.use((_req, res) => res.status(404).json({ error: 'not found' }));
+  app.use('/api', (_req, res) => res.status(404).json({ error: 'not found' }));
+  app.use(express.static(PUBLIC_DIR, { index: 'index.html', fallthrough: true }));
+  app.use((_req, res) => res.status(404).type('text/plain').send('not found'));
   // Malformed JSON and other errors: no stack traces to the client.
   app.use((err, _req, res, _next) => {
     if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'body is not valid JSON' });
