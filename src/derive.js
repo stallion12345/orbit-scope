@@ -4,6 +4,9 @@
 import { decodeTransaction } from './decode.js';
 import { classify, extractPaymentFields } from './classify.js';
 import { assetRegistry, NETWORK_TESTNET } from './assets.js';
+import { ORIGIN_RANK } from './db.js';
+
+const strongestOrigin = (origins) => origins.reduce((a, b) => (ORIGIN_RANK[b] > ORIGIN_RANK[a] ? b : a), 'live');
 
 const LIFECYCLE = new Set(['close', 'withdraw', 'refund']);
 
@@ -55,14 +58,19 @@ export function computeChannelState(contractId, txs) {
           state.closeLedger = tx.ledger;
           evidence.push(`close effective at ledger ${effective} in ${tx.hash}`);
         } else if (status !== 'closed') {
+          // INFERRED: a 'close' event whose effective ledger is in the future is read as close_start.
+          // This comes from the contract README; close_start has NOT been observed on a real transaction.
           status = 'closing';
-          evidence.push(`close_start in ${tx.hash}: effective at ledger ${effective}`);
+          evidence.push(`close_start (inferred) in ${tx.hash}: effective at ledger ${effective}; 'closing' is inferred, close_start has not been observed on a real transaction`);
         }
       }
     }
   }
   if (status === 'closing' && refunded > 0n) status = 'closed'; // funder refund after the waiting period
-  return { ...state, deposit: deposit.toString(), withdrawn: withdrawn.toString(), refunded: refunded.toString(), status, evidence };
+  return {
+    ...state, deposit: deposit.toString(), withdrawn: withdrawn.toString(), refunded: refunded.toString(), status,
+    statusInferred: status === 'closing', evidence,
+  };
 }
 
 /**
@@ -84,7 +92,7 @@ export function makeDeriver(store, watch) {
     const txs = rows.map((r) => ({ decoded: decodeTransaction(r.raw, r.hash), origin: r.origin }));
     const state = computeChannelState(contractId, txs);
     if (!state.openTx) return; // only channels whose deployment from a known wasm we have seen
-    store.upsertChannel({ ...state, origin: txs.some((t) => t.origin === 'synthetic') ? 'synthetic' : 'live' });
+    store.upsertChannel({ ...state, origin: strongestOrigin(txs.map((t) => t.origin)) });
   }
 
   /** Derive one stored tx. Returns { classification, discoveredChannel }. */
