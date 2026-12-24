@@ -1,0 +1,47 @@
+{
+  "hash": "029398dc4dfcfd622d5c48e0e3cdc7e1451a27a5412cf9192850b843716acd04",
+  "explorer": "https://stellar.expert/explorer/testnet/tx/029398dc4dfcfd622d5c48e0e3cdc7e1451a27a5412cf9192850b843716acd04",
+  "status": "SUCCESS",
+  "ledger": 6417000,
+  "createdAt": "1798108659",
+  "feeBump": false,
+  "feeSourceAccount": null,
+  "outerFee": "11817",
+  "sourceAccount": "GBGJ2AOGHQR6OHV7TIYVD45OYR5UDPCWTJSLT6JGNX45UZLFLX3PNG4F",
+  "innerHash": null,
+  "memo": null,
+  "operations": [
+    {
+      "type": "invokeHostFunction",
+      "source": null,
+      "hostFunction": "hostFunctionTypeInvokeContract",
+      "contract": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "function": "transfer",
+      "args": [
+        "GBGJ2AOGHQR6OHV7TIYVD45OYR5UDPCWTJSLT6JGNX45UZLFLX3PNG4F",
+        "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
+        "1000000"
+      ],
+      "auth": [
+        {
+          "credentials": "sorobanCredentialsSourceAccount",
+          "address": null
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "type": "contract",
+      "contractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "topics": [
+        "transfer",
+        "GBGJ2AOGHQR6OHV7TIYVD45OYR5UDPCWTJSLT6JGNX45UZLFLX3PNG4F",
+        "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
+        "native"
+      ],
+      "data": "1000000"
+    }
+  ],
+  "eventsSource": "rpc.events.contractEventsXdr"
+}
