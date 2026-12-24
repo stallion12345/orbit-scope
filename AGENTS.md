@@ -38,7 +38,8 @@ Windows PowerShell 5: run commands one at a time; do not chain with `&&`; do not
 - `src/poller.js`, `src/ingest.js`, `src/rpc.js` ingestion
 - `src/receipts.js` strict receipt validation; `src/reconcile.js` pure reconciler, `RECON_VERSION`
 - `src/api.js`, `src/views.js` JSON API (`effectiveTier` = confirmed only via a matching receipt; tier/status help texts, attention rules)
-- `public/` dashboard (plain HTML/CSS/JS, no build; insert data with textContent only; strict CSP: no inline scripts or styles)
+- `src/overview.js` pure Overview numbers (settled volume per asset, charts data with the >= 8 payments / >= 3 buckets rule, top payers); `src/network-info.js` Network card; `src/labels.js` optional config/labels.json
+- `public/` dashboard (plain HTML/CSS/JS, no build, no CDN, system fonts; insert data with textContent/setAttribute only; strict CSP: no inline scripts or styles; colours as hex CSS variables checked by test/contrast.test.js)
 - `scripts/screenshots.js` dashboard screenshots via a local Edge/Chrome (DevTools protocol), `npm run screenshots`
 - `src/db.js` node:sqlite schema (STRICT tables, TEXT base-unit amounts)
 - `src/assets.js` asset registry; `src/networks.js` network-name mapping; `src/config.js` known channel wasm

@@ -16,6 +16,9 @@ node_modules/
 # Stellar CLI local identities
 .stellar/
 
+# Local address labels (operator notes); config/labels.example.json is the committed template
+config/labels.json
+
 # Local data
 *.db
 *.sqlite

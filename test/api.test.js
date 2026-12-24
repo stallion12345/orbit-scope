@@ -44,7 +44,9 @@ test('effectiveTier: confirmed only with a confirming receipt', () => {
 test('seeded demo: payments show class, tier, effectiveTier, evidence, origin', async () => {
   await withApi(async ({ get }) => {
     const health = await get('/api/health');
-    assert.equal(health.notice, 'Testnet XLM, no monetary value');
+    assert.equal(health.networkName, 'Stellar Testnet');
+    assert.equal(health.mode, 'live');
+    assert.equal(health.notice, undefined, 'the old notice text is gone');
     assert.equal(health.rawTransactions, 6);
     const { payments } = await get('/api/payments');
     assert.equal(payments.length, 6);
@@ -182,7 +184,9 @@ test('dashboard is served with a strict CSP and the JSON index moved to /api', a
     assert.equal(page.status, 200);
     assert.match(page.headers.get('content-type'), /text\/html/);
     assert.match(page.headers.get('content-security-policy'), /default-src 'self'/);
-    assert.match(await page.text(), /Testnet XLM, no monetary value/);
+    const html = await page.text();
+    assert.match(html, /OrbitScope/);
+    assert.doesNotMatch(html, /no monetary value/);
     for (const f of ['/app.js', '/styles.css']) assert.equal((await fetch(url + f)).status, 200, f);
     assert.equal((await get('/api')).endpoints.length > 0, true);
     assert.equal((await fetch(`${url}/api/nope`)).status, 404);
@@ -226,7 +230,7 @@ test('dashboard data: origins, meta, attention list, payment and channel summari
     assert.ok(payments.every((p) => p.label === 'MPP charge (confirmed by receipt)'));
     // a plain transfer is never labelled as an MPP/agent payment without a receipt
     const probable = (await get('/api/payments?tier=probable')).payments;
-    assert.equal(probable[0].label, 'x402 payment');
+    assert.equal(probable[0].label, 'x402 settlement');
   });
 });
 
@@ -234,6 +238,6 @@ test('a transfer without a receipt is labelled as a plain transfer', async () =>
   const { paymentView } = await import('../src/views.js');
   const v = paymentView({ tx_hash: 'a'.repeat(64), class: 'transfer', tier: 'unclassified', confirmed_receipt_id: null, evidence: [], asset_id: null, amount: null });
   assert.equal(v.effectiveClass, 'transfer');
-  assert.equal(v.label, 'Transfer (no protocol marker)');
+  assert.equal(v.label, 'SAC transfer (no protocol marker)');
   assert.match(v.tierHelp, /not known to be an agent or MPP payment/);
 });

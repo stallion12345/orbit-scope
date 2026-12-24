@@ -1,6 +1,6 @@
 # OrbitScope
 
-Observability for AI-agent payments on Stellar (x402 and MPP). **Stellar testnet only. Testnet XLM has no monetary value.**
+Agent payment observability for Stellar (x402 and MPP). **Stellar Testnet only.** No fiat values are shown anywhere; amounts are in the asset's own units (XLM, USDC) with 7 decimals.
 
 ## What it does
 
@@ -11,22 +11,35 @@ OrbitScope watches the Stellar testnet ledger, stores raw transactions, classifi
 - **Receipts** (`POST /api/receipts`): merchants report what they were paid. A small reporting helper (`src/middleware/report.js`) does this from a merchant server.
 - **Reconciliation** (pure, in `src/reconcile.js`): each receipt is compared with the ledger (matched, not_found, failed_on_chain, amount/recipient/asset/payer mismatch, duplicate_reference); unreported transfers and session totals are checked too.
 - **JSON API** (Express): payments, channels, receipts, reconciliation results and a per-asset summary.
-- **Dashboard** (plain HTML/CSS/JS in `public/`, served by the same Express server, no build step): data-origin banner, per-asset summary, exceptions first, payments with filters and an evidence panel, and channels.
+- **Dashboard** (plain HTML/CSS/JS in `public/`, served by the same Express server, no build step, no CDN, system fonts only): Overview, Payments, Channels, Reconciliation and Methodology pages, dark theme by default with a light option.
 
 ### Dashboard
 
-![Dashboard with recorded and synthetic data](docs/screenshots/live-desktop.png)
+![Overview, live mode, dark theme: recorded and synthetic data with fault-injection cases](docs/screenshots/live-dark.png)
 
-- **Banner**: how many transactions and receipts are `recorded`, `synthetic` and `live`, and "Testnet XLM, no monetary value".
-- **Summary**: per-asset totals only (amounts in different assets are never added), counts by effective tier and by reconciliation status. Amounts are formatted on the server with `formatAmount` and the asset registry; the browser does no money math.
-- **Needs attention**: amount/payer/recipient/asset mismatches, `not_found`, `failed_on_chain`, `duplicate_reference`, `session_total_mismatch`, and `refundable_channel` / `stale_channel`, each with its evidence and a stellar.expert link.
-- **Payments**: time, class, tier badge, asset (symbol; contract ID on hover), amount, payer, payee, origin and explorer link, filterable by asset, origin and tier. "Evidence" (or clicking the row) opens a panel with every reason the classifier used, the rule version and the receipts for that transaction. Deep link: `/#tx=<hash>`.
-- **Channels**: deposit, withdrawn, refunded, status (`closing` is marked inferred), reported total vs settled amount.
-- The class label comes only from `effectiveClass`: a plain transfer shows as "Transfer (no protocol marker)" and is only called an MPP charge after a matching receipt confirms it. Every tier badge has a plain-language tooltip on hover and keyboard focus.
-- Accessibility: semantic tables, labelled filters, a native `<dialog>` (Esc closes it), visible focus outlines, focusable scroll regions for wide tables, and a phone layout down to 390 px.
-- Security: all API data is inserted with `textContent` (receipts are untrusted input), and a strict Content-Security-Policy allows only the app's own files.
+| Screenshot | What it shows |
+|---|---|
+| [`docs/screenshots/desktop-dark.png`](docs/screenshots/desktop-dark.png) | Overview of the offline demo (`npm start`, recorded data), dark theme |
+| [`docs/screenshots/desktop-light.png`](docs/screenshots/desktop-light.png) | The same page, light theme |
+| [`docs/screenshots/live-dark.png`](docs/screenshots/live-dark.png) | Overview in live mode over recorded + synthetic data (volume chart shown because there are at least 8 settled payments in at least 3 hour buckets) |
+| [`docs/screenshots/reconciliation-dark.png`](docs/screenshots/reconciliation-dark.png) | Reconciliation page: the three fault-injection cases as exceptions, per-asset summary |
+| [`docs/screenshots/methodology-light.png`](docs/screenshots/methodology-light.png) | Methodology page |
+| [`docs/screenshots/evidence-dialog.png`](docs/screenshots/evidence-dialog.png) | Evidence dialog for the recorded x402 settlement |
+| [`docs/screenshots/phone.png`](docs/screenshots/phone.png), [`phone-evidence.png`](docs/screenshots/phone-evidence.png) | 390 px phone width, no horizontal page overflow |
 
-Screenshots in `docs/screenshots/`: `demo-desktop.png` (offline `npm start`), `live-desktop.png` (recorded + synthetic data with exceptions), `evidence-panel.png`, `phone.png`, `phone-evidence.png`. Regenerate them with `npm run screenshots` while the demo runs on port 3200 (`PORT=3200 npm start`) and the live API on port 3201. The script drives a locally installed Edge or Chrome through the DevTools protocol; Playwright is not used (not installed).
+- **Sidebar**: brand, the five pages, a **Network card** (Stellar Testnet; in live mode the latest ledger and protocol version from the RPC, in recorded mode "recorded data, ledgers X to Y") and a theme toggle (remembered in `localStorage` when available).
+- **Header** on every page: the page title, a **data provenance chip** ("N recorded, M synthetic, K live", with a tooltip defining each origin) and **Export** (CSV of payments or of reconciliation results; both include the `origin` column).
+- **Overview**: KPI cards computed only from stored data: settled volume, one card per asset (never added together); transactions indexed; payments confirmed by receipt ("n of m"); open exceptions. No trend deltas or sparklines. Charts are inline SVG: activity by class (real counts, n shown, with the note that session request-level activity is off-chain and merchant-reported) and settled volume over time per asset, drawn only when an asset has at least 8 settled payments in at least 3 time buckets. Empty buckets are zero; nothing is interpolated or smoothed. Recent payments, Recent activity (a Live pill appears only in live mode while the poller's cursor was updated in the last 2 minutes) and Top payers per asset.
+- **Payments**: filters for asset, origin and tier; time (UTC plus relative), class, tier, reconciliation status, amount and asset, payer and payee (short address with a copy button), origin and transaction link. Clicking a row, or its Evidence button, opens the evidence dialog: every reason the classifier used, the rule version, and the receipts that reference the transaction hash. Deep link: `/#tx=<hash>`.
+- **Channels**: deposit, withdrawn, refunded, status (`closing` is tagged as inferred), reported session total vs amount settled at close.
+- **Reconciliation**: Exceptions first (amount, payer, recipient and asset mismatches, `not_found`, `failed_on_chain`, `duplicate_reference`, `session_total_mismatch`, refundable and stale channels), each with evidence and a link; then the per-asset summary.
+- **Methodology**: tier definitions, rule versions, classification limits, what each protocol does and does not put on-chain, and the data origin definitions.
+- Labels come only from `effectiveClass`: a SAC transfer without a matching receipt is shown as "SAC transfer (no protocol marker)", never as an MPP or agent payment.
+- **Local labels** (optional): copy `config/labels.example.json` to `config/labels.json` and map Stellar addresses to your own labels. They appear in Top payers as "label (local config)". Invalid entries are skipped.
+- Accessibility: WCAG AA contrast in both themes (checked by `test/contrast.test.js` from the CSS variables), badges always carry text, visible keyboard focus, native `<dialog>`, labelled filters, focusable scroll regions for wide tables, `prefers-reduced-motion` respected, and a phone layout down to 390 px.
+- Security: all API data is inserted with `textContent`/`setAttribute` (receipts are untrusted input), a strict Content-Security-Policy allows only the app's own files, and CSV cells are protected against spreadsheet formula injection.
+
+Regenerate the screenshots with `npm run screenshots` while the offline demo runs on port 3200 (`PORT=3200 npm start`) and the live dashboard on port 3201 (`PORT=3201 npm run api`). The script drives a locally installed Edge or Chrome through the DevTools protocol (Playwright is not installed) and reports any horizontal page overflow.
 
 ### Limits: what can and cannot be known (stated plainly)
 
@@ -64,7 +77,11 @@ npm start
 - http://127.0.0.1:3000/ (dashboard)
 - http://127.0.0.1:3000/api (endpoint list)
 - http://127.0.0.1:3000/api/health
-- http://127.0.0.1:3000/api/meta (tier and status explanations, thresholds)
+- http://127.0.0.1:3000/api/meta (tier and status explanations, rule versions, thresholds)
+- http://127.0.0.1:3000/api/network (Network card: recorded ledger range, or latest ledger and protocol from the RPC in live mode)
+- http://127.0.0.1:3000/api/overview (KPIs, chart data, recent activity, top payers)
+- http://127.0.0.1:3000/api/export/payments.csv and /api/export/reconciliation.csv
+- `/api/health` includes `mode` (`recorded` for `npm start`, `live` for `npm run api`) and the poller status
 - http://127.0.0.1:3000/api/reconciliation (`?attention=1` for exceptions only)
 - http://127.0.0.1:3000/api/payments (filters: `?asset=all|XLM|USDC`, `?origin=live|recorded|synthetic`)
 - http://127.0.0.1:3000/api/channels
@@ -214,6 +231,20 @@ PowerShell:
 The Stellar CLI (a Rust program) cannot reach Friendbot on such networks. Fund testnet accounts from Node instead (`npm run check:stellar` does this). `npm run doctor` detects this case and prints the same hint.
 
 If an old database is refused ("uses schema 1"), delete `data/orbitscope.db` (it is a rebuildable cache) and run `npm run seed:fixtures` or re-ingest.
+
+## Glossary
+
+| Term | Meaning in OrbitScope |
+|---|---|
+| **SAC** | Stellar Asset Contract: the built-in Soroban token contract for a classic Stellar asset. XLM and USDC payments here are `transfer(from, to, amount)` calls on their SAC contract IDs, which emit a `transfer` event. |
+| **Stroop** | The smallest unit of XLM: 1 XLM = 10,000,000 stroops. OrbitScope stores every amount as an integer in base units (stroops for XLM; USDC also uses 7 decimals). |
+| **Facilitator** | An x402 service that verifies a client's signed payment and submits the settlement transaction. OrbitScope only knows the facilitator accounts listed in `config/facilitators.json`, taken from the facilitator's own `GET /supported` response. |
+| **Fee bump** | A transaction that wraps another one so that a different account (the fee source) pays the fee. x402 facilitators and sponsored MPP servers use it, so the payer pays no fee. |
+| **Auth entry** | A Soroban authorization entry. The payer signs one to approve a specific contract call (here, the SAC transfer) without being the transaction source. Its credential type (`address`, `address_v2`, `source_account`) is shown in the evidence. |
+| **Channel** | A one-way payment channel contract (stellar-experimental/one-way-channel). The funder deposits tokens at open; the recipient later closes it with the latest commitment, receives the committed total, and the rest is refunded. |
+| **Commitment** | An off-chain ed25519 signature by the channel's commitment key over a cumulative amount. Each paid MPP session request raises the committed total; commitments never appear on-chain, only the final total at close. |
+| **Tier** | How much the ledger alone proves about a transaction: `unclassified`, `probable`, `structural`, or `confirmed` (only via a matching receipt). Definitions are on the Methodology page and in `src/views.js`. |
+| **Origin** | Where a row came from: `recorded` (committed historical testnet files), `synthetic` (created by `npm run traffic`, including fault-injection cases) or `live` (indexed by the poller). |
 
 ## Tools used
 

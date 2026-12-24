@@ -173,6 +173,9 @@ function makeStore(db) {
           WHEN excluded.origin = 'recorded' OR raw_tx.origin = 'recorded' THEN 'recorded'
           ELSE 'live' END`),
     maxLedger: db.prepare('SELECT max(ledger) AS m FROM raw_tx'),
+    minLedger: db.prepare('SELECT min(ledger) AS m FROM raw_tx'),
+    listRawRows: db.prepare('SELECT hash, ledger, closed_at, status, origin, source FROM raw_tx ORDER BY ledger, hash'),
+    getCursorRow: db.prepare('SELECT name, value, updated_at FROM ingest_cursor WHERE name = ?'),
     getRaw: db.prepare('SELECT * FROM raw_tx WHERE hash = ?'),
     listRawHashes: db.prepare('SELECT hash FROM raw_tx ORDER BY ledger, hash'),
     countRaw: db.prepare('SELECT count(*) AS n FROM raw_tx'),
@@ -251,6 +254,13 @@ function makeStore(db) {
     listRawTxHashes: () => q.listRawHashes.all().map((r) => r.hash),
     countRawTx: () => q.countRaw.get().n,
     maxStoredLedger: () => q.maxLedger.get().m ?? null,
+    minStoredLedger: () => q.minLedger.get().m ?? null,
+    /** raw_tx rows without the raw JSON (cheap listing for the dashboard). */
+    listRawRows: () => q.listRawRows.all().map((r) => ({ ...r })),
+    getCursorRow: (name) => {
+      const r = q.getCursorRow.get(name);
+      return r ? { ...r } : null;
+    },
 
     /**
      * Insert a validated receipt (src/receipts.js). Idempotent on receiptId:

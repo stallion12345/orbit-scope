@@ -20,7 +20,7 @@
 - Every payment row shows an Asset column: the symbol, with a shortened contract ID on hover.
 - Provide an asset filter: All, XLM, USDC.
 - Compute totals and charts per asset. Never sum across assets. When "All" is selected, show one total per asset.
-- Label testnet clearly: "Testnet XLM, no monetary value". No fiat conversion in the demo.
+- Label the network clearly with the persistent Network card ("Stellar Testnet", latest ledger and protocol, or the recorded ledger range). Never show fiat or USD values.
 
 Reference docs:
 - https://skills.stellar.org/skills/agentic-payments/SKILL.md

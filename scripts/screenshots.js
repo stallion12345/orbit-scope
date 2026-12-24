@@ -11,12 +11,16 @@ import { join } from 'node:path';
 const DEMO = process.env.DEMO_URL || 'http://127.0.0.1:3200';
 const LIVE = process.env.LIVE_URL || 'http://127.0.0.1:3201';
 const X402 = '2846dc930bc679933c759fed5b086293ab1397d4361c6d776508e596b4167761';
+// ?theme= overrides the saved theme for one page load (not persisted), so each shot is deterministic.
 const SHOTS = [
-  { file: 'demo-desktop.png', url: `${DEMO}/`, width: 1280 },
-  { file: 'live-desktop.png', url: `${LIVE}/`, width: 1280 },
-  { file: 'evidence-panel.png', url: `${LIVE}/#tx=${X402}`, width: 1280, height: 1100, fullPage: false },
-  { file: 'phone.png', url: `${DEMO}/`, width: 390, mobile: true },
-  { file: 'phone-evidence.png', url: `${DEMO}/#tx=${X402}`, width: 390, height: 844, mobile: true, fullPage: false },
+  { file: 'desktop-dark.png', url: `${DEMO}/?theme=dark#/overview`, width: 1680 },
+  { file: 'desktop-light.png', url: `${DEMO}/?theme=light#/overview`, width: 1680 },
+  { file: 'live-dark.png', url: `${LIVE}/?theme=dark#/overview`, width: 1680 },
+  { file: 'reconciliation-dark.png', url: `${LIVE}/?theme=dark#/reconciliation`, width: 1680 },
+  { file: 'methodology-light.png', url: `${DEMO}/?theme=light#/methodology`, width: 1680 },
+  { file: 'evidence-dialog.png', url: `${LIVE}/?theme=dark#tx=${X402}`, width: 1680, height: 1000, fullPage: false },
+  { file: 'phone.png', url: `${DEMO}/?theme=dark#/overview`, width: 390, mobile: true },
+  { file: 'phone-evidence.png', url: `${DEMO}/?theme=light#tx=${X402}`, width: 390, height: 844, mobile: true, fullPage: false },
 ];
 
 const candidates = [
@@ -35,7 +39,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 try {
   let port;
-  for (let i = 0; i < 100 && !port; i++) {
+  for (let i = 0; i < 300 && !port; i++) { // up to 30 s: a cold browser start can be slow
     const f = join(profile, 'DevToolsActivePort');
     if (existsSync(f)) port = readFileSync(f, 'utf8').split('\n')[0].trim();
     else await sleep(100);

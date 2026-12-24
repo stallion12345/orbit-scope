@@ -2,45 +2,90 @@
 import { assetRegistry } from './assets.js';
 import { formatAmount } from './amount.js';
 
-export const TESTNET_NOTICE = 'Testnet XLM, no monetary value';
+export const NETWORK_NAME = 'Stellar Testnet';
 export const EXPLORER = 'https://stellar.expert/explorer/testnet';
 
-// Plain-language explanations shown as tooltips in the dashboard.
+// Tier definitions, shown as tooltips and on the Methodology page. The probable wording is fixed by the spec.
 export const TIER_HELP = Object.freeze({
-  unclassified: 'unclassified: a plain transfer with no protocol marker on-chain; not known to be an agent or MPP payment',
+  unclassified: 'unclassified: a SAC transfer or other transaction with no protocol marker on-chain; not known to be an agent or MPP payment',
   probable: 'probable: submitted by a known x402 facilitator, not confirmed by a receipt',
-  structural: 'structural: the on-chain structure proves a one-way payment channel; it does not prove MPP was used',
-  confirmed: 'confirmed: a merchant receipt matches this transaction exactly (amount, asset, recipient)',
+  structural: 'structural: deploys or settles a one-way payment channel from known contract code; this proves a channel, not that MPP was used',
+  confirmed: 'confirmed: a merchant receipt matches this transaction hash exactly (amount in stroops, asset contract, recipient)',
 });
 
 // Labels come ONLY from effectiveClass; a transaction is never shown as an agent/MPP payment otherwise.
 export const CLASS_LABELS = Object.freeze({
   mpp_charge: 'MPP charge (confirmed by receipt)',
-  x402: 'x402 payment',
+  x402: 'x402 settlement',
   mpp_channel_open: 'Channel open',
   mpp_channel_close: 'Channel close',
-  transfer: 'Transfer (no protocol marker)',
-  contract_deploy: 'Contract deploy (unknown code)',
+  transfer: 'SAC transfer (no protocol marker)',
+  contract_deploy: 'Contract deploy (unknown wasm)',
   failed: 'Failed transaction',
   other: 'Other',
 });
 
 export const STATUS_HELP = Object.freeze({
-  matched: 'receipt matches the ledger',
-  not_found: 'receipt references a transaction that is not in the database',
-  failed_on_chain: 'receipt references a transaction that failed on-chain',
-  amount_mismatch: 'receipt amount differs from the amount on the ledger',
-  recipient_mismatch: 'no transfer to the receipt merchant in that transaction',
-  asset_mismatch: 'the ledger shows a different asset than the receipt',
-  payer_mismatch: 'the named payer did not send the funds',
-  duplicate_reference: 'another receipt already claims this transaction',
-  unreported: 'a transfer to the merchant that no receipt mentions',
-  session_settled: 'reported session total equals the amount settled at close',
-  session_total_mismatch: 'reported session total differs from the amount settled at close',
-  refundable_channel: "channel still open after the contract's refund waiting period; the funder can reclaim the locked funds",
-  stale_channel: 'channel open longer than the configured age threshold',
-  session_open: 'channel open, inside its waiting period',
+  matched: 'the receipt matches the ledger: same transaction hash, asset contract, recipient and amount in stroops',
+  not_found: 'the receipt references a transaction hash that has not been indexed',
+  failed_on_chain: 'the receipt references a transaction that failed on-chain',
+  amount_mismatch: 'the receipt amount differs from the SAC transfer amount on the ledger',
+  recipient_mismatch: 'the transaction has no SAC transfer to the receipt merchant',
+  asset_mismatch: 'the SAC transfer is in a different asset contract than the receipt',
+  payer_mismatch: 'the payer named in the receipt did not send the SAC transfer',
+  duplicate_reference: 'an earlier receipt already claims this transaction hash',
+  unreported: 'a SAC transfer to a watched merchant that no receipt references',
+  session_settled: 'the reported session total equals the amount withdrawn when the channel closed',
+  session_total_mismatch: 'the reported session total differs from the amount withdrawn when the channel closed',
+  refundable_channel: "the channel is still open after the contract's refund waiting period; the funder can reclaim the locked balance",
+  stale_channel: 'the channel has been open longer than the configured age threshold',
+  session_open: 'the channel is open and inside its refund waiting period',
 });
+
+export const ORIGIN_HELP = Object.freeze({
+  recorded: 'recorded: real historical testnet transactions loaded from the committed files in docs/spike-raw/',
+  synthetic: 'synthetic: real testnet transactions and receipts created by npm run traffic, including fault-injection cases',
+  live: 'live: transactions indexed from the Stellar RPC by the poller',
+});
+
+// Reconciliation status that best describes a payment row (receipt results win over ledger-only and channel results).
+const RECON_PRIORITY = ['amount_mismatch', 'payer_mismatch', 'recipient_mismatch', 'asset_mismatch', 'failed_on_chain', 'matched', 'duplicate_reference', 'unreported'];
+/**
+ * Map tx hash -> { status, subjectType, subjectId } from reconciliation rows.
+ * Receipts referencing a tx hash, ledger-only "tx" results, and channel results for the channel's open/close tx.
+ */
+export function reconciliationByTx(reconRows, receiptsById, channels = []) {
+  const out = new Map();
+  const consider = (hash, row) => {
+    if (!hash) return;
+    const cur = out.get(hash);
+    const rank = (s) => { const i = RECON_PRIORITY.indexOf(s); return i < 0 ? RECON_PRIORITY.length : i; };
+    if (!cur || rank(row.status) < rank(cur.status)) out.set(hash, { status: row.status, subjectType: row.subject_type, subjectId: row.subject_id });
+  };
+  const channelById = new Map(channels.map((c) => [c.contract_id, c]));
+  for (const r of reconRows) {
+    if (r.subject_type === 'receipt') {
+      const rc = receiptsById.get(r.subject_id);
+      if (rc && rc.protocol !== 'mpp-session') consider(rc.reference, r);
+    } else if (r.subject_type === 'tx') {
+      consider(r.subject_id.slice(0, 64), r);
+    } else if (r.subject_type === 'channel') {
+      const c = channelById.get(r.subject_id);
+      if (c) { consider(c.open_tx, r); consider(c.close_tx, r); }
+    }
+  }
+  return out;
+}
+
+/** RFC 4180 CSV with spreadsheet formula-injection protection (cells starting with = + - @ tab CR are prefixed). */
+export function toCsv(columns, rows) {
+  const cell = (v) => {
+    let s = v === null || v === undefined ? '' : String(v);
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return [columns.map(cell).join(','), ...rows.map((r) => columns.map((c) => cell(r[c])).join(','))].join('\r\n') + '\r\n';
+}
 
 export const ATTENTION_STATUSES = Object.freeze([
   'amount_mismatch', 'payer_mismatch', 'recipient_mismatch', 'asset_mismatch', 'not_found', 'failed_on_chain',
@@ -135,7 +180,7 @@ export function amountView(amount, asset) {
   return { baseUnits: amount, display: asset ? formatAmount(amount, asset.decimals, { symbol: asset.symbol }) : null };
 }
 
-export function paymentView(p, receiptsById = new Map()) {
+export function paymentView(p, receiptsById = new Map(), reconByTx = new Map()) {
   const asset = assetView(p.asset_chain, p.asset_network, p.asset_id);
   const receipt = p.confirmed_receipt_id ? receiptsById.get(p.confirmed_receipt_id) : null;
   const eClass = effectiveClass(p, receipt);
@@ -159,6 +204,7 @@ export function paymentView(p, receiptsById = new Map()) {
     payer: p.payer,
     payee: p.payee,
     origin: p.origin,
+    reconciliation: reconByTx.get(p.tx_hash) ? { ...reconByTx.get(p.tx_hash), help: STATUS_HELP[reconByTx.get(p.tx_hash).status] ?? null } : null,
   };
 }
 
@@ -244,7 +290,6 @@ export function reconciliationSummary(results) {
     if (r.observed_amount) e.observed += BigInt(r.observed_amount);
   }
   return {
-    notice: TESTNET_NOTICE,
     note: 'Totals are per asset (amounts of different assets are never added together) and per subject type: ' +
       'receipt = merchant claims, tx = ledger-only transfers, channel = session settlements. A channel and its session ' +
       'receipts describe the same funds, so do not add subject types together.',

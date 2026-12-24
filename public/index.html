@@ -1,129 +1,238 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>OrbitScope: agent payments on Stellar testnet</title>
+  <title>OrbitScope · Agent payment observability for Stellar</title>
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <a class="skip" href="#payments">Skip to payments</a>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false">
+          <circle cx="16" cy="16" r="5" class="mark-core"/>
+          <ellipse cx="16" cy="16" rx="13" ry="6.5" class="mark-orbit" transform="rotate(-28 16 16)"/>
+          <circle cx="26.2" cy="10.4" r="2" class="mark-sat"/>
+        </svg>
+        <div>
+          <p class="brand-name">OrbitScope</p>
+          <p class="tagline">Agent payment observability for Stellar</p>
+        </div>
+      </div>
 
-  <header class="banner" aria-label="Data source">
-    <div class="banner-inner">
-      <div>
-        <h1>OrbitScope</h1>
-        <p class="subtitle">Observability for AI-agent payments on Stellar (x402 and MPP)</p>
+      <nav aria-label="Main">
+        <ul class="nav">
+          <li><a href="#/overview" data-nav="overview"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3 3h6v6H3zM11 3h6v6h-6zM3 11h6v6H3zM11 11h6v6h-6z"/></svg>Overview</a></li>
+          <li><a href="#/payments" data-nav="payments"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M2 5h16v10H2zM2 8h16"/></svg>Payments</a></li>
+          <li><a href="#/channels" data-nav="channels"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3 7h14M3 13h14M6 4l-3 3 3 3M14 10l3 3-3 3"/></svg>Channels</a></li>
+          <li><a href="#/reconciliation" data-nav="reconciliation"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 10l4 4 8-8"/></svg>Reconciliation</a></li>
+          <li><a href="#/methodology" data-nav="methodology"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M5 3h10v14H5zM8 7h4M8 10h4M8 13h2"/></svg>Methodology</a></li>
+        </ul>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <section class="network-card" aria-labelledby="network-h">
+          <h2 id="network-h" class="card-kicker">Network</h2>
+          <p class="network-name"><span class="status-dot" aria-hidden="true"></span><span id="network-name">Stellar Testnet</span></p>
+          <dl id="network-details" class="mini-dl"><dt>Status</dt><dd>Loading…</dd></dl>
+        </section>
+        <button type="button" id="theme-toggle" class="btn btn-ghost theme-toggle" aria-pressed="false">
+          <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M14.5 12.5A6 6 0 017.5 5.5a6 6 0 107 7z"/></svg>
+          <span id="theme-label">Theme: dark</span>
+        </button>
       </div>
-      <div class="banner-facts">
-        <p class="notice" id="notice">Testnet XLM, no monetary value</p>
-        <p id="origins" aria-live="polite">Loading data origins…</p>
-      </div>
+    </aside>
+
+    <div class="main-col">
+      <header class="topbar">
+        <h1 id="page-title">Overview</h1>
+        <div class="topbar-actions">
+          <span id="provenance" class="chip" tabindex="0" data-help="Loading data origins…">Loading…</span>
+          <details class="export">
+            <summary class="btn btn-primary">Export</summary>
+            <ul class="menu">
+              <li><a href="/api/export/payments.csv" download>Payments (CSV)</a></li>
+              <li><a href="/api/export/reconciliation.csv" download>Reconciliation (CSV)</a></li>
+            </ul>
+          </details>
+        </div>
+      </header>
+
+      <main id="main" tabindex="-1">
+        <!-- Overview -->
+        <section class="page" data-page="overview" aria-labelledby="page-title">
+          <div id="kpis" class="kpis" aria-live="polite"><p class="state">Loading…</p></div>
+          <div class="charts">
+            <article class="card" aria-labelledby="activity-h">
+              <h2 id="activity-h" class="card-title">Activity by class</h2>
+              <div id="activity-chart"><p class="state">Loading…</p></div>
+            </article>
+            <article class="card" aria-labelledby="volume-h">
+              <h2 id="volume-h" class="card-title">Settled volume over time</h2>
+              <div id="volume-chart"><p class="state">Loading…</p></div>
+            </article>
+          </div>
+          <div class="lower">
+            <article class="card" aria-labelledby="recent-h">
+              <div class="card-head">
+                <h2 id="recent-h" class="card-title">Recent payments</h2>
+                <a href="#/payments" class="card-link">All payments</a>
+              </div>
+              <div class="table-wrap" tabindex="0" role="region" aria-labelledby="recent-h">
+                <table class="payments recent">
+                  <thead><tr>
+                    <th scope="col">Evidence</th><th scope="col">Time (UTC)</th><th scope="col">Class</th><th scope="col">Tier</th>
+                    <th scope="col">Reconciliation</th><th scope="col" class="num">Amount</th><th scope="col">Payer → payee</th>
+                    <th scope="col">Transaction / origin</th>
+                  </tr></thead>
+                  <tbody id="recent-body"><tr><td colspan="8" class="state">Loading…</td></tr></tbody>
+                </table>
+              </div>
+            </article>
+            <div class="side-col">
+              <article class="card" aria-labelledby="activity-feed-h">
+                <div class="card-head">
+                  <h2 id="activity-feed-h" class="card-title">Recent activity</h2>
+                  <span id="live-pill" class="pill pill-live" hidden><span class="status-dot" aria-hidden="true"></span>Live</span>
+                </div>
+                <p class="note small" id="activity-feed-note"></p>
+                <ol id="activity-feed" class="feed"><li class="state">Loading…</li></ol>
+              </article>
+              <article class="card" aria-labelledby="payers-h">
+                <h2 id="payers-h" class="card-title">Top payers</h2>
+                <p class="note small">By settled volume, per asset. Labels come only from your local config/labels.json.</p>
+                <div id="top-payers"><p class="state">Loading…</p></div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- Payments -->
+        <section class="page" data-page="payments" aria-labelledby="page-title" hidden>
+          <article class="card">
+            <form id="filters" class="filters" aria-label="Payment filters">
+              <label>Asset
+                <select name="asset"><option value="all">All</option><option value="XLM">XLM</option><option value="USDC">USDC</option></select>
+              </label>
+              <label>Origin
+                <select name="origin"><option value="all">All</option><option value="recorded">Recorded</option><option value="synthetic">Synthetic</option><option value="live">Live</option></select>
+              </label>
+              <label>Tier
+                <select name="tier"><option value="all">All</option><option value="confirmed">Confirmed</option><option value="probable">Probable</option><option value="structural">Structural</option><option value="unclassified">Unclassified</option></select>
+              </label>
+            </form>
+            <p id="payments-count" class="note" aria-live="polite"></p>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="Payments">
+              <table class="payments">
+                <thead><tr>
+                  <th scope="col">Evidence</th><th scope="col">Time (UTC)</th><th scope="col">Class</th><th scope="col">Tier</th>
+                  <th scope="col">Reconciliation</th><th scope="col" class="num">Amount</th><th scope="col">Payer</th><th scope="col">Payee</th>
+                  <th scope="col">Origin</th><th scope="col">Transaction</th>
+                </tr></thead>
+                <tbody id="payments-body"><tr><td colspan="10" class="state">Loading…</td></tr></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <!-- Channels -->
+        <section class="page" data-page="channels" aria-labelledby="page-title" hidden>
+          <article class="card">
+            <p class="note" id="channels-note"></p>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="Channels">
+              <table>
+                <thead><tr>
+                  <th scope="col">Channel contract</th><th scope="col">Status</th><th scope="col" class="num">Deposit</th><th scope="col" class="num">Withdrawn</th>
+                  <th scope="col" class="num">Refunded</th><th scope="col" class="num">Reported total</th><th scope="col" class="num">Settled at close</th>
+                  <th scope="col">Reconciliation</th><th scope="col">Open / close tx</th>
+                </tr></thead>
+                <tbody id="channels-body"><tr><td colspan="9" class="state">Loading…</td></tr></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <!-- Reconciliation -->
+        <section class="page" data-page="reconciliation" aria-labelledby="page-title" hidden>
+          <article class="card" aria-labelledby="exceptions-h">
+            <h2 id="exceptions-h" class="card-title">Exceptions</h2>
+            <p class="note">Receipts that do not match the ledger, duplicate claims on a transaction hash, and channels still holding a locked balance.</p>
+            <div id="exceptions-body" aria-live="polite"><p class="state">Loading…</p></div>
+          </article>
+          <article class="card" aria-labelledby="summary-h">
+            <h2 id="summary-h" class="card-title">Summary per asset</h2>
+            <div id="summary-body" class="summary-grid"><p class="state">Loading…</p></div>
+          </article>
+        </section>
+
+        <!-- Methodology -->
+        <section class="page methodology" data-page="methodology" aria-labelledby="page-title" hidden>
+          <article class="card">
+            <h2 class="card-title">Tiers</h2>
+            <p>Every indexed transaction gets a class and a tier from a pure, versioned rule set. The tier says how much the ledger alone proves.</p>
+            <dl id="method-tiers" class="defs"></dl>
+            <p>Rule versions: <span id="method-versions" class="mono">loading…</span>. Each payment's evidence lists the rule version that produced it.</p>
+          </article>
+
+          <article class="card">
+            <h2 class="card-title">What is and is not visible on-chain</h2>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="On-chain visibility per protocol">
+              <table>
+                <thead><tr><th scope="col">Protocol</th><th scope="col">Visible on-chain</th><th scope="col">Not visible on-chain</th><th scope="col">Best tier without a receipt</th></tr></thead>
+                <tbody>
+                  <tr><th scope="row">MPP charge (pull or push)</th><td>One SAC transfer from the payer to the merchant.</td><td>Any protocol marker. The transaction is identical to a plain SAC transfer.</td><td>unclassified; confirmed only by a matching receipt</td></tr>
+                  <tr><th scope="row">MPP charge, sponsored (server feePayer)</th><td>A fee bump, a server account as inner source, and the payer only in a Soroban auth entry.</td><td>Which service submitted it. The structure is the same as an x402 settlement.</td><td>unclassified unless the submitters are listed facilitators</td></tr>
+                  <tr><th scope="row">x402 (facilitator-settled)</th><td>A fee bump whose fee source and inner source are facilitator accounts; the payer signs only an auth entry.</td><td>The resource paid for, and anything naming x402.</td><td>probable</td></tr>
+                  <tr><th scope="row">MPP session: channel open / close</th><td>Deployment of a known one-way-channel wasm with an open event; withdraw, close and refund events at close.</td><td>That MPP was used on top of the channel.</td><td>structural</td></tr>
+                  <tr><th scope="row">MPP session: paid requests</th><td>Nothing. Each request is an off-chain ed25519 commitment; only the cumulative total is withdrawn at close.</td><td>Request count, per-request amounts, timing.</td><td>not visible; merchant receipts only</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="card">
+            <h2 class="card-title">Classification limits</h2>
+            <ul class="plain-list">
+              <li>"Probable x402" covers only facilitator accounts listed in config/facilitators.json, copied from each facilitator's own GET /supported response. Signers can rotate; refresh with npm run refresh:facilitators.</li>
+              <li>A sponsored MPP charge submitted by listed facilitator accounts would be read as probable x402. The label depends on who submitted the transaction.</li>
+              <li>Channels are recognised only when they are deployed from a known wasm hash. An open event alone is not trusted.</li>
+              <li>Channel status "closing" is inferred: close_start has not been observed on a real transaction.</li>
+              <li id="method-thresholds">"refundable" comes from the contract's refund waiting period; "stale" is a configured threshold.</li>
+              <li>The facilitator scan reads every transaction in a window, so it runs automatically only for small windows (<span id="method-scan-limit">120</span> ledgers). Large backfills skip it unless forced.</li>
+              <li>Stellar RPC keeps about 7 days of history (120,960 ledgers by default). Older transactions need an archive source, which OrbitScope does not support.</li>
+              <li>Only XLM and USDC SAC contracts on Stellar Testnet are registered assets. Other tokens are classified "other"; decimals are never guessed.</li>
+              <li>The classifier never returns "confirmed". Only a receipt that matches the transaction hash, asset contract, recipient and amount in stroops can confirm a payment.</li>
+            </ul>
+          </article>
+
+          <article class="card">
+            <h2 class="card-title">Data origins</h2>
+            <dl id="method-origins" class="defs"></dl>
+            <p>A label is never downgraded: synthetic outranks recorded, and recorded outranks live.</p>
+          </article>
+
+          <article class="card">
+            <h2 class="card-title">Amounts</h2>
+            <p>Amounts are stored as integer base units. XLM and USDC on Stellar use 7 decimals: 1 XLM = 10,000,000 stroops. Totals are computed per asset and never added across assets. No fiat values are shown.</p>
+          </article>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <p>Stellar Testnet. Data from the Stellar RPC and merchant-reported receipts. Transaction links open stellar.expert.</p>
+      </footer>
     </div>
-  </header>
-
-  <main>
-    <section id="summary" aria-labelledby="summary-h">
-      <h2 id="summary-h">Summary</h2>
-      <p class="note">Totals are per asset. Amounts in different assets are never added together.</p>
-      <div id="summary-body" class="cards" aria-live="polite"><p class="state">Loading summary…</p></div>
-    </section>
-
-    <section id="exceptions" aria-labelledby="exceptions-h">
-      <h2 id="exceptions-h">Needs attention</h2>
-      <p class="note">Receipts that do not match the ledger, duplicate claims, and channels still holding funds.</p>
-      <div id="exceptions-body" aria-live="polite"><p class="state">Loading exceptions…</p></div>
-    </section>
-
-    <section id="payments" aria-labelledby="payments-h">
-      <h2 id="payments-h">Payments</h2>
-      <form id="filters" class="filters" aria-label="Payment filters">
-        <label>Asset
-          <select name="asset">
-            <option value="all">All</option>
-            <option value="XLM">XLM</option>
-            <option value="USDC">USDC</option>
-          </select>
-        </label>
-        <label>Origin
-          <select name="origin">
-            <option value="all">All</option>
-            <option value="recorded">Recorded</option>
-            <option value="synthetic">Synthetic</option>
-            <option value="live">Live</option>
-          </select>
-        </label>
-        <label>Tier
-          <select name="tier">
-            <option value="all">All</option>
-            <option value="confirmed">Confirmed</option>
-            <option value="probable">Probable</option>
-            <option value="structural">Structural</option>
-            <option value="unclassified">Unclassified</option>
-          </select>
-        </label>
-      </form>
-      <details class="legend">
-        <summary>What the tiers mean</summary>
-        <dl id="tier-legend"></dl>
-      </details>
-      <p id="payments-count" class="note" aria-live="polite"></p>
-      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="payments-h">
-        <table id="payments-table">
-          <thead>
-            <tr>
-              <th scope="col">Details</th>
-              <th scope="col">Time (UTC)</th>
-              <th scope="col">Class</th>
-              <th scope="col">Tier</th>
-              <th scope="col">Asset</th>
-              <th scope="col" class="num">Amount</th>
-              <th scope="col">Payer</th>
-              <th scope="col">Payee</th>
-              <th scope="col">Origin</th>
-              <th scope="col">Explorer</th>
-            </tr>
-          </thead>
-          <tbody id="payments-body"><tr><td colspan="10" class="state">Loading payments…</td></tr></tbody>
-        </table>
-      </div>
-    </section>
-
-    <section id="channels" aria-labelledby="channels-h">
-      <h2 id="channels-h">Channels</h2>
-      <p class="note" id="channels-note"></p>
-      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="channels-h">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Channel</th>
-              <th scope="col">Status</th>
-              <th scope="col" class="num">Deposit</th>
-              <th scope="col" class="num">Withdrawn</th>
-              <th scope="col" class="num">Refunded</th>
-              <th scope="col" class="num">Reported total</th>
-              <th scope="col" class="num">Settled</th>
-              <th scope="col">Reconciliation</th>
-              <th scope="col">Open / close</th>
-            </tr>
-          </thead>
-          <tbody id="channels-body"><tr><td colspan="9" class="state">Loading channels…</td></tr></tbody>
-        </table>
-      </div>
-    </section>
-  </main>
+  </div>
 
   <dialog id="evidence" aria-labelledby="evidence-title">
     <div class="dialog-head">
       <h2 id="evidence-title">Evidence</h2>
-      <button type="button" id="evidence-close" class="close">Close</button>
+      <button type="button" id="evidence-close" class="btn">Close</button>
     </div>
     <div id="evidence-body"></div>
   </dialog>
-
-  <footer>
-    <p>Stellar testnet only. Data from the Stellar RPC and merchant-reported receipts. Explorer links open stellar.expert.</p>
-  </footer>
 </body>
 </html>

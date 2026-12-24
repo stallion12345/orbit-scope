@@ -5,10 +5,20 @@ import { fileURLToPath } from 'node:url';
 import { validateReceipt, ReceiptValidationError } from './receipts.js';
 import { reconcileStore, staleAfterSecondsFromEnv } from './reconcile-run.js';
 import {
-  paymentView, channelView, receiptView, reconciliationSummary, reconciliationView, paymentSummary,
-  TESTNET_NOTICE, TIER_HELP, STATUS_HELP, CLASS_LABELS, ATTENTION_STATUSES,
+  paymentView, channelView, receiptView, reconciliationSummary, reconciliationView, paymentSummary, reconciliationByTx, toCsv,
+  NETWORK_NAME, TIER_HELP, STATUS_HELP, CLASS_LABELS, ATTENTION_STATUSES, ORIGIN_HELP, needsAttention,
 } from './views.js';
 import { ORIGINS } from './db.js';
+import { buildOverview } from './overview.js';
+import { makeNetworkInfo } from './network-info.js';
+import { loadLabels } from './labels.js';
+import { RULE_VERSION } from './classify.js';
+import { RECON_VERSION } from './reconcile.js';
+import { DECODER_VERSION } from './decode.js';
+import { FACILITATOR_SCAN_MAX_LEDGERS } from './poller.js';
+
+export const POLL_CURSOR = 'poll:nextLedger';
+export const POLLER_FRESH_MS = 2 * 60 * 1000;
 
 const ASSET_FILTERS = new Set(['all', 'XLM', 'USDC']);
 const TIER_FILTERS = new Set(['all', 'unclassified', 'probable', 'structural', 'confirmed']);
@@ -18,7 +28,13 @@ const PUBLIC_DIR = fileURLToPath(new URL('../public/', import.meta.url));
  * @param {ReturnType<import('./db.js').openDb>} store
  * @param {{ merchants?: string[], receiptToken?: string|null, staleAfterSeconds?: number }} [opts]
  */
-export function createApp(store, { merchants = [], receiptToken = process.env.RECEIPT_TOKEN || null, staleAfterSeconds = staleAfterSecondsFromEnv() } = {}) {
+export function createApp(store, {
+  merchants = [], receiptToken = process.env.RECEIPT_TOKEN || null, staleAfterSeconds = staleAfterSecondsFromEnv(),
+  mode = 'live', networkInfo = null, labels = null, now = Date.now,
+} = {}) {
+  if (mode !== 'recorded' && mode !== 'live') throw new RangeError(`mode must be 'recorded' or 'live', got ${mode}`);
+  const getNetwork = networkInfo ?? makeNetworkInfo({ mode, store });
+  const getLabels = () => labels ?? loadLabels().labels;
   const app = express();
   app.disable('x-powered-by');
   app.use((_req, res, next) => {
@@ -30,7 +46,19 @@ export function createApp(store, { merchants = [], receiptToken = process.env.RE
   });
   app.use(express.json({ limit: '16kb', strict: true }));
 
-  const meta = () => ({ network: 'testnet', notice: TESTNET_NOTICE });
+  const meta = () => ({ network: 'testnet', networkName: NETWORK_NAME, mode });
+  const views = () => {
+    const byId = receiptsById();
+    const recon = store.listReconciliation();
+    const channels = store.listChannels();
+    const reconByTx = reconciliationByTx(recon, byId, channels);
+    return { byId, recon, channels, payments: store.listPayments().map((p) => paymentView(p, byId, reconByTx)) };
+  };
+  const pollerStatus = () => {
+    const row = store.getCursorRow(POLL_CURSOR);
+    const age = row ? now() - Date.parse(row.updated_at) : null;
+    return { running: mode === 'live' && age !== null && age >= 0 && age <= POLLER_FRESH_MS, cursorLedger: row ? Number(row.value) : null, lastUpdate: row?.updated_at ?? null, freshWithinMs: POLLER_FRESH_MS };
+  };
   const filterParam = (req, res, name, allowed) => {
     const v = req.query[name] ?? 'all';
     if (!allowed.has(v)) {
@@ -54,26 +82,69 @@ export function createApp(store, { merchants = [], receiptToken = process.env.RE
   app.get('/api', (_req, res) => res.json({
     ...meta(),
     service: 'OrbitScope API; dashboard at /',
-    endpoints: ['GET /api/health', 'GET /api/meta', 'GET /api/payments?asset=all|XLM|USDC&origin=all|live|recorded|synthetic&tier=all|unclassified|probable|structural|confirmed',
-      'GET /api/channels', 'GET /api/receipts', 'GET /api/reconciliation?attention=1', 'GET /api/reconciliation/summary', 'POST /api/receipts'],
+    endpoints: ['GET /api/health', 'GET /api/meta', 'GET /api/network', 'GET /api/overview',
+      'GET /api/payments?asset=all|XLM|USDC&origin=all|live|recorded|synthetic&tier=all|unclassified|probable|structural|confirmed',
+      'GET /api/channels', 'GET /api/receipts', 'GET /api/reconciliation?attention=1', 'GET /api/reconciliation/summary',
+      'GET /api/export/payments.csv', 'GET /api/export/reconciliation.csv', 'POST /api/receipts'],
   }));
 
   app.get('/api/health', (_req, res) => {
     const payments = store.listPayments();
     const receipts = store.listReceipts();
-    const raw = store.listRawTxHashes().map((h) => store.getRawTx(h));
+    const raw = store.listRawRows();
     res.json({
       ...meta(), status: 'ok', rawTransactions: raw.length, payments: payments.length, receipts: receipts.length,
-      channels: store.listChannels().length, latestStoredLedger: store.maxStoredLedger(),
+      channels: store.listChannels().length, latestStoredLedger: store.maxStoredLedger(), oldestStoredLedger: store.minStoredLedger(),
       origins: { transactions: countBy(raw, 'origin'), receipts: countBy(receipts, 'origin') },
+      originHelp: ORIGIN_HELP,
+      poller: pollerStatus(),
     });
+  });
+
+  app.get('/api/network', async (_req, res) => {
+    res.json({ ...meta(), ...(await getNetwork()) });
   });
 
   app.get('/api/meta', (_req, res) => res.json({
     ...meta(), tierHelp: TIER_HELP, statusHelp: STATUS_HELP, classLabels: CLASS_LABELS, attentionStatuses: ATTENTION_STATUSES,
+    originHelp: ORIGIN_HELP, ruleVersion: RULE_VERSION, reconVersion: RECON_VERSION, decoderVersion: DECODER_VERSION,
+    facilitatorScanMaxLedgers: FACILITATOR_SCAN_MAX_LEDGERS,
     staleAfterSeconds, staleThresholdNote: `"stale" is a configured threshold: open longer than ${staleAfterSeconds} s (CHANNEL_STALE_AFTER_SECONDS). "refundable" comes from the contract's own refund waiting period.`,
     closingNote: "'closing' is inferred: close_start has not been observed on a real transaction",
   }));
+
+  app.get('/api/overview', (_req, res) => {
+    const { payments, recon, channels } = views();
+    const overview = buildOverview({ payments, rawRows: store.listRawRows(), channels, reconRows: recon, labels: getLabels(), attentionCount: recon.filter(needsAttention).length });
+    res.json({ ...meta(), ...overview });
+  });
+
+  const sendCsv = (res, name, columns, rows) => {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+    res.send(toCsv(columns, rows));
+  };
+  app.get('/api/export/payments.csv', (_req, res) => {
+    const { payments } = views();
+    sendCsv(res, 'orbitscope-payments.csv',
+      ['tx_hash', 'ledger', 'closed_at_utc', 'class', 'tier', 'effective_class', 'effective_tier', 'confirmed_by_receipt', 'asset_symbol', 'asset_contract', 'amount_base_units', 'amount', 'payer', 'payee', 'reconciliation_status', 'origin', 'rule_version', 'explorer'],
+      payments.map((p) => ({
+        tx_hash: p.txHash, ledger: p.ledger, closed_at_utc: p.closedAt, class: p.class, tier: p.tier, effective_class: p.effectiveClass, effective_tier: p.effectiveTier,
+        confirmed_by_receipt: p.confirmedByReceipt, asset_symbol: p.asset?.symbol, asset_contract: p.asset?.key.assetId, amount_base_units: p.amount?.baseUnits, amount: p.amount?.display,
+        payer: p.payer, payee: p.payee, reconciliation_status: p.reconciliation?.status, origin: p.origin, rule_version: p.ruleVersion, explorer: p.explorer,
+      })));
+  });
+  app.get('/api/export/reconciliation.csv', (_req, res) => {
+    const byId = receiptsById();
+    const rows = store.listReconciliation().map((r) => reconciliationView(r, r.subject_type === 'receipt' ? byId.get(r.subject_id) : null));
+    sendCsv(res, 'orbitscope-reconciliation.csv',
+      ['subject_type', 'subject_id', 'status', 'needs_attention', 'asset_symbol', 'asset_contract', 'expected_base_units', 'observed_base_units', 'reference', 'origin', 'rule_version', 'reasons', 'link'],
+      rows.map((r) => ({
+        subject_type: r.subjectType, subject_id: r.subjectId, status: r.status, needs_attention: r.needsAttention, asset_symbol: r.asset?.symbol, asset_contract: r.asset?.key.assetId,
+        expected_base_units: r.expected?.baseUnits, observed_base_units: r.observed?.baseUnits, reference: r.reference, origin: r.origin, rule_version: r.ruleVersion,
+        reasons: (r.evidence?.reasons ?? []).join(' | '), link: r.link,
+      })));
+  });
 
   app.get('/api/payments', (req, res) => {
     const asset = filterParam(req, res, 'asset', ASSET_FILTERS);
@@ -82,8 +153,7 @@ export function createApp(store, { merchants = [], receiptToken = process.env.RE
     if (!tier) return;
     const origin = originParam(req, res);
     if (!origin) return;
-    const byId = receiptsById();
-    const all = store.listPayments().map((p) => paymentView(p, byId));
+    const all = views().payments;
     const payments = all.filter((p) => matchesAsset(asset, p.asset) && (origin === 'all' || p.origin === origin) && (tier === 'all' || p.effectiveTier === tier));
     res.json({ ...meta(), filters: { asset, origin, tier }, count: payments.length, total: all.length, payments });
   });
@@ -113,8 +183,7 @@ export function createApp(store, { merchants = [], receiptToken = process.env.RE
     if (!asset) return;
     const summary = reconciliationSummary(store.listReconciliation());
     summary.assets = summary.assets.filter((a) => matchesAsset(asset, a.asset));
-    const byId = receiptsById();
-    const payments = paymentSummary(store.listPayments().map((p) => paymentView(p, byId)));
+    const payments = paymentSummary(views().payments);
     payments.assets = payments.assets.filter((a) => matchesAsset(asset, a.asset));
     res.json({ ...meta(), ...summary, payments });
   });
