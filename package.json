@@ -12,7 +12,8 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env src/index.js",
     "test": "node --test",
-    "check:stellar": "node --env-file-if-exists=.env scripts/check-stellar.js"
+    "check:stellar": "node --env-file-if-exists=.env scripts/check-stellar.js",
+    "ensure:wasm": "node --env-file-if-exists=.env scripts/ensure-wasm-ttl.js"
   },
   "dependencies": {
     "@stellar/mpp": "0.7.1",

@@ -11,9 +11,11 @@ import { Receipt } from 'mppx';
 import { Mppx as ServerMppx, Store, stellar as stellarServer, close as closeChannel } from '@stellar/mpp/channel/server';
 import { Mppx as ClientMppx, stellar as stellarClient } from '@stellar/mpp/channel/client';
 import { XLM_SAC_TESTNET, STELLAR_TESTNET, SOROBAN_RPC_URLS } from '@stellar/mpp';
+import { DEFAULT_CHANNEL_WASM_HASH } from '../../src/config.js';
 
 // Wasm hash published in the official stellar-mpp-sdk channel demo output (verified on testnet with inspect-wasm.js).
-const WASM_HASH = process.env.CHANNEL_WASM_HASH || 'f9b7fdf860ce427097226f45f72b336763ca55d46c967076a94eb9682d8c484b';
+// Run `npm run ensure:wasm` first so the code entry has not expired.
+const WASM_HASH = process.env.CHANNEL_WASM_HASH || DEFAULT_CHANNEL_WASM_HASH;
 const DEPOSIT = 10000000n; // 1 XLM in stroops
 const REFUND_WAITING_PERIOD = 5; // ledgers
 const PRICE = '0.1'; // XLM per request (1000000 stroops)

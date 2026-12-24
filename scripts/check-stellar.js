@@ -1,5 +1,5 @@
 // Smoke test: Stellar TESTNET only.
-// Loads (or creates) merchant + customer accounts, sends 1 XLM with a text memo,
+// Loads (or creates) the merchant and agent accounts, sends 1 XLM from agent to merchant with a text memo,
 // waits for confirmation and prints the transaction hash and explorer link.
 // Secret keys are never printed.
 import { existsSync, appendFileSync, writeFileSync } from 'node:fs';
@@ -32,21 +32,21 @@ async function friendbotFund(publicKey) {
   }
 }
 
-// Clean clone: no .env yet, so create and fund two throwaway testnet accounts.
+// Clean clone: no keys yet, so create and fund throwaway testnet merchant and agent accounts.
 async function bootstrapAccounts() {
-  console.log('No account secrets found. Creating and funding two new testnet accounts...');
+  console.log('No merchant/agent secrets found. Creating and funding two new testnet accounts...');
   const merchant = Keypair.random();
-  const customer = Keypair.random();
+  const agent = Keypair.random();
   await friendbotFund(merchant.publicKey());
-  await friendbotFund(customer.publicKey());
+  await friendbotFund(agent.publicKey());
   const lines = [
     'STELLAR_NETWORK=testnet',
     `HORIZON_URL=${HORIZON_URL}`,
     `FRIENDBOT_URL=${FRIENDBOT_URL}`,
     `MERCHANT_PUBLIC=${merchant.publicKey()}`,
     `MERCHANT_SECRET=${merchant.secret()}`,
-    `CUSTOMER_PUBLIC=${customer.publicKey()}`,
-    `CUSTOMER_SECRET=${customer.secret()}`,
+    `AGENT_PUBLIC=${agent.publicKey()}`,
+    `AGENT_SECRET=${agent.secret()}`,
     '',
   ].join('\n');
   if (existsSync(ENV_FILE)) {
@@ -55,18 +55,18 @@ async function bootstrapAccounts() {
     writeFileSync(ENV_FILE, lines, 'utf8');
   }
   console.log(`Saved new testnet keys to local ${ENV_FILE} (git-ignored).`);
-  return { merchant, customer };
+  return { merchant, agent };
 }
 
 async function loadAccounts() {
-  const { MERCHANT_SECRET, CUSTOMER_SECRET } = process.env;
+  const { MERCHANT_SECRET, AGENT_SECRET } = process.env;
   const placeholder = (v) => !v || v.startsWith('S_YOUR_');
-  if (placeholder(MERCHANT_SECRET) || placeholder(CUSTOMER_SECRET)) {
+  if (placeholder(MERCHANT_SECRET) || placeholder(AGENT_SECRET)) {
     return bootstrapAccounts();
   }
   return {
     merchant: Keypair.fromSecret(MERCHANT_SECRET),
-    customer: Keypair.fromSecret(CUSTOMER_SECRET),
+    agent: Keypair.fromSecret(AGENT_SECRET),
   };
 }
 
@@ -75,18 +75,18 @@ function xlmBalance(account) {
   return native ? native.balance : '0';
 }
 
-const { merchant, customer } = await loadAccounts();
+const { merchant, agent } = await loadAccounts();
 
 console.log(`Network:  testnet (${HORIZON_URL})`);
 console.log(`Merchant: ${merchant.publicKey()}`);
-console.log(`Customer: ${customer.publicKey()}`);
+console.log(`Agent:    ${agent.publicKey()}`);
 
 const merchantBefore = await server.loadAccount(merchant.publicKey());
-const customerAccount = await server.loadAccount(customer.publicKey());
+const agentAccount = await server.loadAccount(agent.publicKey());
 console.log(`Merchant balance before: ${xlmBalance(merchantBefore)} XLM`);
-console.log(`Customer balance before: ${xlmBalance(customerAccount)} XLM`);
+console.log(`Agent balance before:    ${xlmBalance(agentAccount)} XLM`);
 
-const tx = new TransactionBuilder(customerAccount, {
+const tx = new TransactionBuilder(agentAccount, {
   fee: BASE_FEE,
   networkPassphrase: NETWORK_PASSPHRASE,
 })
@@ -101,7 +101,7 @@ const tx = new TransactionBuilder(customerAccount, {
   .setTimeout(60)
   .build();
 
-tx.sign(customer);
+tx.sign(agent);
 
 // submitTransaction resolves once the transaction is included in a ledger.
 const result = await server.submitTransaction(tx);
