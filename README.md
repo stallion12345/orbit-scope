@@ -1,14 +1,164 @@
-# Stellar Hacks: Full Orbit
+# OrbitScope
+
+Observability for AI-agent payments on Stellar (x402 and MPP). **Stellar testnet only. Testnet XLM has no monetary value.**
 
 ## What it does
 
+OrbitScope watches the Stellar testnet ledger, stores raw transactions, classifies them, and checks merchant-reported receipts against what actually happened on-chain.
+
+- **Ingestion** (`npm run ingest`): polls the Stellar RPC for transfers to watched merchants, deployments and events of one-way payment channels, and transactions submitted by known x402 facilitators. Raw RPC records are stored first; everything else is derived from them and can be recomputed.
+- **Classification** (pure, versioned rules in `src/classify.js`): every transaction gets a class, a tier and the reasons it was chosen.
+- **Receipts** (`POST /api/receipts`): merchants report what they were paid. A small reporting helper (`src/middleware/report.js`) does this from a merchant server.
+- **Reconciliation** (pure, in `src/reconcile.js`): each receipt is compared with the ledger (matched, not_found, failed_on_chain, amount/recipient/asset/payer mismatch, duplicate_reference); unreported transfers and session totals are checked too.
+- **JSON API** (Express): payments, channels, receipts and a per-asset reconciliation summary. **The dashboard is not built yet.**
+
+### Limits: what can and cannot be known (stated plainly)
+
+| Payment type | What the ledger shows | Best possible tier |
+|---|---|---|
+| MPP charge (pull or push) | An ordinary SAC `transfer` from the payer. **Identical on-chain to any plain transfer.** | `unclassified` from the ledger; `confirmed` **only via a matching merchant receipt** |
+| x402 (facilitator-settled) | A fee bump whose fee source and inner source are facilitator accounts; the payer signs only a Soroban auth entry | `probable`; `confirmed` only via a matching receipt |
+| MPP session: open / close | Deployment of a known one-way-channel wasm; `withdraw` / `close` / `refund` events at close | `structural` (proves a channel, not that MPP was used on top of it) |
+| MPP session: individual paid requests | **Nothing. Session requests are invisible on-chain**; only the cumulative total appears at close | known only from merchant receipts |
+
+More detail: the spike findings in [docs/FINDINGS.md](docs/FINDINGS.md).
+
+- **"Probable x402" covers only the facilitators listed in `config/facilitators.json`.** That file is a cached copy of each facilitator's own `GET /supported` signer list (currently only `https://x402.org/facilitator`). Facilitators can rotate or add signer accounts at any time; a settlement from an unlisted account is classified as a plain `transfer`. Run `npm run refresh:facilitators` before a live session, whenever x402 settlements show up as plain transfers, and at least daily while polling.
+- A **sponsored MPP charge** (server with `feePayer`) was not tested; it may look like an x402 settlement on-chain.
+- Channel status **`closing` is inferred**: it is derived from a `close` event whose effective ledger is in the future (per the contract README). `close_start` has **not** been observed on a real transaction. The API marks it with `statusInferred: true`.
+- The facilitator scan is off for large backfills (see "Ingestion details"), so a backfill may miss x402 settlements to merchants you do not watch.
+
 ## Who it is for
+
+Merchants and API providers that accept agent payments on Stellar (x402, MPP charge, MPP sessions), and developers building those agents, who need to see which payments really settled, which receipts do not match the ledger, and which channels still hold funds.
 
 ## How to run
 
+Requirements: Node.js 22.13 or later (built-in `node:sqlite`), npm, git. No keys and no network are needed for the demo once dependencies are installed.
+
+### Offline demo (one command after install)
+
+```
+npm install
+npm start
+```
+
+`npm start` (same as `npm run demo`) creates `data/demo.db`, loads the committed real testnet transactions from `docs/spike-raw/` (origin `recorded`), derives, reconciles and serves the API on http://127.0.0.1:3000:
+
+- http://127.0.0.1:3000/api/health
+- http://127.0.0.1:3000/api/payments (filters: `?asset=all|XLM|USDC`, `?origin=live|recorded|synthetic`)
+- http://127.0.0.1:3000/api/channels
+- http://127.0.0.1:3000/api/receipts
+- http://127.0.0.1:3000/api/reconciliation/summary (per asset; `?asset=XLM`)
+
+Other offline commands:
+
+```
+npm test                  # unit tests (node:test)
+npm run doctor            # environment checks and next steps
+npm run seed:fixtures     # load docs/spike-raw/ into data/orbitscope.db (no RPC, no keys)
+npm run scan:secrets      # fail if a secret pattern is in any tracked file or in git history
+```
+
+### Live mode (testnet, needs network and, for traffic, funded keys)
+
+1. `npm run doctor`
+2. Copy `.env.example` to `.env`. Fill in testnet keys, or let `npm run check:stellar` create and fund merchant and agent accounts with Friendbot. `.env` is git-ignored; never commit it.
+3. `npm run refresh:facilitators`   (update `config/facilitators.json` from the facilitator's `/supported` endpoint)
+4. `npm run ensure:wasm`            (keep the channel contract code alive on testnet; prints the new expiry ledger)
+5. `npm run ingest`                 (poll from the saved cursor; default mode, Ctrl+C to stop)
+6. `npm run api`                    (serve the live database `data/orbitscope.db`)
+
+Other live commands:
+
+```
+npm run ingest -- --hash <txhash>            # fetch and store one transaction
+npm run ingest -- --from <ledger> --to <ledger>   # backfill (end exclusive)
+npm run ingest -- --once                     # one pass to the chain tip
+npm run reconcile                            # ingest txs referenced by receipts, then reconcile
+npm run derive                               # re-derive everything and print the classification table
+npm run traffic                              # synthetic testnet payments and faults (see below)
+npm run check:stellar                        # smoke test: 1 XLM agent -> merchant
+```
+
+Optional settings: `ORBITSCOPE_DB` (database path), `PORT`/`HOST` (API, default 127.0.0.1:3000), `RECEIPT_TOKEN` (if set, `POST /api/receipts` requires `Authorization: Bearer <token>`), `WATCH_MERCHANTS` (extra comma-separated merchant accounts), `TRAFFIC_BUDGET_XLM` (default 3).
+
+### Ingestion details (Stellar RPC methods and limits)
+
+Endpoint: `https://soroban-testnet.stellar.org` (from the `@stellar/mpp` `SOROBAN_RPC_URLS` export). From the [RPC method docs](https://developers.stellar.org/docs/data/apis/rpc/api-reference/methods):
+
+- **Retention**: an RPC node keeps a bounded window of recent ledgers, `history-retention-window`, default 120960 ledgers (about 7 days). `getHealth` reports `oldestLedger` and `latestLedger`; OrbitScope refuses ranges older than `oldestLedger`. Older history needs an archive source (Galexie/Hubble), which OrbitScope does not support.
+- **`getEvents`**: start ledger inclusive, end ledger exclusive; at most 5 filters per request, 5 contract IDs and 5 topic filters per filter, topic filters of 1-4 segments (`*` = one segment, trailing `**` = any); limit 1-10000 (default 100); events must be de-duplicated by `id`. Used for: SAC `transfer` events of registered assets to watched merchants, `open` events (kept only if the transaction deploys a known channel wasm), and all events of known channels.
+- **`getTransactions`**: limit 1-200 (default 50). Used for the facilitator scan: every transaction in the window is checked for a facilitator source or fee-bump fee source.
+- **Facilitator scan limit**: testnet carries about 46 transactions per ledger, so the scan runs automatically only for windows of **at most 120 ledgers** (about 10 minutes; about 5,500 transactions / 28 requests). Polling (the default) uses 120-ledger windows, so the scan is on. Backfills use 500-ledger windows with the scan off; force it with `--facilitator-scan` (windows shrink to 120) or disable it with `--no-facilitator-scan`.
+- `getTransaction` fetches single transactions; `getLedgerEntries` checks the channel wasm's TTL.
+
+### Synthetic data disclosure
+
+`npm run traffic` makes **real** testnet payments between the configured merchant and agent accounts, run by a demo merchant server in the same process: two MPP charges, one MPP charge whose receipt **deliberately misreports** the amount, one MPP session (channel open, 4 paid requests, close) and one x402 payment through the public x402.org facilitator. It also injects receipt faults: a receipt for a **nonexistent** transaction hash and a **duplicate** claim on a real charge. Everything it creates is tagged `origin: "synthetic"`. It refuses to start if the planned outflow (1.6 XLM gross, most of the 1 XLM channel deposit is refunded at close) exceeds `TRAFFIC_BUDGET_XLM` (default 3) or if the agent would drop below a 2 XLM reserve. Re-running makes new payments; receipts are idempotent.
+
+Origins in the data: `recorded` = real historical spike transactions from `docs/spike-raw/` (offline demo); `synthetic` = created by `npm run traffic`; `live` = anything else picked up by ingestion. A label is never downgraded (synthetic > recorded > live).
+
+The recorded receipts in `docs/spike-raw/recorded-receipts.json` were rebuilt from the real mppx receipts saved by the spike plus the spike's fixed price and merchant (the sources are listed in that file). No x402 receipt was recorded, because the spike's x402 server did not report receipts, so the recorded x402 settlement shows as `probable` and `unreported`.
+
 ## Stellar evidence (contract IDs / transaction hashes)
 
+All on testnet; view at `https://stellar.expert/explorer/testnet/tx/<hash>`.
+
+Recorded spike transactions (the offline demo data, analysed in [docs/FINDINGS.md](docs/FINDINGS.md)):
+
+| What | Transaction hash |
+|---|---|
+| MPP charge, pull | `029398dc4dfcfd622d5c48e0e3cdc7e1451a27a5412cf9192850b843716acd04` |
+| MPP charge, push | `be6f151d7a01f458a7fcde67e22ea8014a581cdc16cb0d0d9d90de90cd3788ac` |
+| MPP session open (channel `CDH63CA3AZ3APIOWVOTPXAMZN4YX2Q5KZCYJQ4VJSJ7AQPGPRXAFBEC2`) | `079443ea17f4b7d8ee11aae7a4ad6a75f538b6fd59ba8ad9ccf115fa85ba12e4` |
+| MPP session close | `81beaf459264203d469027be9470fbe2ba494d901d2e672fbf7bfe7f18343537` |
+| x402 via x402.org facilitator | `2846dc930bc679933c759fed5b086293ab1397d4361c6d776508e596b4167761` |
+
+Synthetic traffic run on 2026-12-24 (`npm run traffic`):
+
+| What | Transaction hash | Reconciliation |
+|---|---|---|
+| Channel open (`CCZXV4X2MPQMQL3ZHRYLHG3L72GDN4TFFZTANLJ7L2IEC2WGHRU72TFH`) | `eaa438eba3a2592d0cf2a360a6db90705a979df4df28ddd520d84df16355b3ff` | |
+| MPP charge, pull | `c6e66eaaee005ec20b91aa77c6d86fd1a518b77ccec54f6c4e3ea845c4787f7d` | matched, confirmed |
+| MPP charge, push | `c56195e4dad3f0299c0b02620ae004b32c0f7593276b91ffd7e7b0b7770e8aab` | matched, confirmed |
+| MPP charge with misreported receipt | `6e360748686821916b81991d3a7634413641f334ce0130fc4ff1cb1540e015c4` | amount_mismatch |
+| Channel close (4 requests, 0.4 XLM) | `c366fb604e8eac97d47a1a8c960a7a14a2716291b8baebbfea9bb90e57b2ddf5` | session_settled |
+| x402 | `d424d16bcfaf168a71c7ca204488b726848254cc28f4bfa8f6b8a68a962beaa8` | matched, confirmed |
+| Receipt for a nonexistent hash | (none) | not_found |
+| Duplicate claim on the pull charge | (none) | duplicate_reference |
+
+Other: channel contract code (wasm) `f9b7fdf860ce427097226f45f72b336763ca55d46c967076a94eb9682d8c484b`, TTL extended in `815d9be6a960187a5143edf4d3df1303a8ae29d8fa043f85307a579262d48820` (live until ledger 6917673). Token: native XLM via its SAC `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`.
+
 ## What is mocked or unfinished
+
+- **No dashboard yet.** Only the JSON API exists.
+- The offline demo uses **recorded** historical transactions, not a live feed. Its receipts were rebuilt from the spike's saved mppx receipts plus the spike's fixed price (see above).
+- Only Stellar **testnet**; mainnet entries in the asset registry are intentionally empty; other chains are future work.
+- Only USDC and XLM SACs are registered assets; transfers of other tokens are classified `other` and never guessed.
+- Facilitator detection relies on a cached signer list from one facilitator (x402.org); signers can rotate (see Limits).
+- The `closing` channel status is inferred and untested on real data; `top_up` is not exercised (the contract emits no top-up event).
+- Sponsored MPP charges (`feePayer`) are not tested.
+- Receipts are trusted as the merchant's claim; the API is meant to run on localhost (bind 127.0.0.1, optional bearer token). There is no multi-tenant auth.
+- `node:sqlite` is still marked experimental by Node; npm scripts hide that one warning.
+- `src/index.js` is an unused placeholder from the initial scaffold; `npm start` runs the demo.
+
+## Known npm audit findings
+
+`npm audit` (2026-12-24) reports 8 findings: 7 high, 1 moderate. None is fixed, because no upgrade satisfies all peer requirements of `@stellar/mpp@0.7.1`.
+
+| Package | Direct or transitive | Severity | Cause |
+|---|---|---|---|
+| `axios` | transitive (via `@stellar/stellar-sdk`) | high | prototype pollution, proxy bypass and DoS advisories, fixed in newer axios |
+| `toml` | transitive (via `@stellar/stellar-sdk`) | high | recursion, prototype pollution and DoS advisories |
+| `ws` | transitive (via `viem`) | high | memory-exhaustion DoS |
+| `@stellar/stellar-sdk` | direct | high | pulls in `axios` and `toml` |
+| `@stellar/mpp` | direct | high | pulls in `@stellar/stellar-sdk` and `mppx` |
+| `@x402/stellar` | direct | high | pulls in `@stellar/stellar-sdk` |
+| `viem` | direct | high | pulls in `ws`; the fixed version conflicts with `mppx@0.6.31` |
+| `mppx` | direct | moderate | gas-draining advisories (EVM side), fixed in 0.8.2, which `@stellar/mpp@0.7.1` does not allow |
+
+Version notes: `@stellar/stellar-sdk` is pinned to 15.1.0 because `@stellar/mpp@0.7.1` requires `^15.1.0`; SDK 17.4.0 is installed as the alias `stellar-sdk-v17` only to decode Protocol 30 XDR; `express` 5.3.0 adds no findings.
 
 ## Troubleshooting (corporate TLS)
 
@@ -18,8 +168,11 @@ PowerShell:
 
     $env:NODE_OPTIONS = "--use-system-ca"
 
-The Stellar CLI (a Rust program) cannot reach Friendbot on such networks. Fund testnet accounts from Node instead.
+The Stellar CLI (a Rust program) cannot reach Friendbot on such networks. Fund testnet accounts from Node instead (`npm run check:stellar` does this). `npm run doctor` detects this case and prints the same hint.
+
+If an old database is refused ("uses schema 1"), delete `data/orbitscope.db` (it is a rebuildable cache) and run `npm run seed:fixtures` or re-ingest.
 
 ## Tools used
 
 - Kiro (coding assistant)
+- Stellar JS SDK, `@stellar/mpp`, `mppx`, `@x402/*`, Express, Node's built-in `node:sqlite` and `node:test`
