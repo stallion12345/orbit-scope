@@ -1,0 +1,37 @@
+{
+  "network": "testnet",
+  "token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "wasmHash": "f9b7fdf860ce427097226f45f72b336763ca55d46c967076a94eb9682d8c484b",
+  "channelContractId": "CDH63CA3AZ3APIOWVOTPXAMZN4YX2Q5KZCYJQ4VJSJ7AQPGPRXAFBEC2",
+  "funder": "GBGJ2AOGHQR6OHV7TIYVD45OYR5UDPCWTJSLT6JGNX45UZLFLX3PNG4F",
+  "recipient": "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
+  "commitmentPublicKey": "GAQ35FXD6XPCALO375PFYD5HDFIZTTRX7BSRGR556W2YWIL4TNNQB4LB",
+  "depositStroops": "10000000",
+  "refundWaitingPeriodLedgers": 5,
+  "pricePerRequestStroops": "1000000",
+  "requests": [
+    {
+      "method": "stellar",
+      "reference": "29a3187c-9acf-449c-b88c-10110e0bcced",
+      "status": "success",
+      "timestamp": "2026-12-24T10:54:44.874Z"
+    },
+    {
+      "method": "stellar",
+      "reference": "b40ebc5c-a046-4627-88e0-85734aea6092",
+      "status": "success",
+      "timestamp": "2026-12-24T10:54:45.622Z"
+    },
+    {
+      "method": "stellar",
+      "reference": "2f85b5da-a777-4c97-bfa3-5201af333e08",
+      "status": "success",
+      "timestamp": "2026-12-24T10:54:46.369Z"
+    }
+  ],
+  "closeAmountStroops": "3000000",
+  "openTxHash": "079443ea17f4b7d8ee11aae7a4ad6a75f538b6fd59ba8ad9ccf115fa85ba12e4",
+  "closeTxHash": "81beaf459264203d469027be9470fbe2ba494d901d2e672fbf7bfe7f18343537",
+  "openExplorer": "https://stellar.expert/explorer/testnet/tx/079443ea17f4b7d8ee11aae7a4ad6a75f538b6fd59ba8ad9ccf115fa85ba12e4",
+  "closeExplorer": "https://stellar.expert/explorer/testnet/tx/81beaf459264203d469027be9470fbe2ba494d901d2e672fbf7bfe7f18343537"
+}

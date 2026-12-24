@@ -51,6 +51,15 @@ function decodeInvoke(op) {
     out.args = ic.args().map(native);
   } else if (fn.switch().name === 'hostFunctionTypeCreateContract' || fn.switch().name === 'hostFunctionTypeCreateContractV2') {
     out.createContract = true;
+    const cc = fn.switch().name === 'hostFunctionTypeCreateContractV2' ? fn.createContractV2() : fn.createContract();
+    const exe = cc.executable();
+    out.executable = exe.switch().name;
+    if (exe.switch().name === 'contractExecutableWasm') out.wasmHash = Buffer.from(exe.wasmHash()).toString('hex');
+    const pre = cc.contractIdPreimage();
+    if (pre.switch().name === 'contractIdPreimageFromAddress') {
+      out.deployer = Address.fromScAddress(pre.fromAddress().address()).toString();
+    }
+    if (fn.switch().name === 'hostFunctionTypeCreateContractV2') out.constructorArgs = cc.constructorArgs().map(native);
   }
   out.auth = (op.auth || []).map((a) => {
     const c = a.credentials();

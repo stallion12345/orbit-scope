@@ -1,0 +1,89 @@
+{
+  "hash": "81beaf459264203d469027be9470fbe2ba494d901d2e672fbf7bfe7f18343537",
+  "explorer": "https://stellar.expert/explorer/testnet/tx/81beaf459264203d469027be9470fbe2ba494d901d2e672fbf7bfe7f18343537",
+  "status": "SUCCESS",
+  "ledger": 6417207,
+  "createdAt": "1798109694",
+  "feeBump": false,
+  "feeSourceAccount": null,
+  "outerFee": "23097",
+  "sourceAccount": "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
+  "innerHash": null,
+  "memo": null,
+  "operations": [
+    {
+      "type": "invokeHostFunction",
+      "source": null,
+      "hostFunction": "hostFunctionTypeInvokeContract",
+      "contract": "CDH63CA3AZ3APIOWVOTPXAMZN4YX2Q5KZCYJQ4VJSJ7AQPGPRXAFBEC2",
+      "function": "close",
+      "args": [
+        "3000000",
+        "c212d2fe47297f9525e913af0ffd1504940db2a82ad4d7fc47fcc669d68b286d547d5af2f655091959e3a513163a78269d79e7707f185fdfb2f6e2cf75bb1004"
+      ],
+      "auth": [
+        {
+          "credentials": "sorobanCredentialsSourceAccount",
+          "address": null
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "type": "contract",
+      "contractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "topics": [
+        "transfer",
+        "CDH63CA3AZ3APIOWVOTPXAMZN4YX2Q5KZCYJQ4VJSJ7AQPGPRXAFBEC2",
+        "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
+        "native"
+      ],
+      "data": "3000000"
+    },
+    {
+      "type": "contract",
+      "contractId": "CDH63CA3AZ3APIOWVOTPXAMZN4YX2Q5KZCYJQ4VJSJ7AQPGPRXAFBEC2",
+      "topics": [
+        "withdraw"
+      ],
+      "data": {
+        "amount": "3000000",
+        "to": "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I"
+      }
+    },
+    {
+      "type": "contract",
+      "contractId": "CDH63CA3AZ3APIOWVOTPXAMZN4YX2Q5KZCYJQ4VJSJ7AQPGPRXAFBEC2",
+      "topics": [
+        "close"
+      ],
+      "data": {
+        "effective_at_ledger": 6417207
+      }
+    },
+    {
+      "type": "contract",
+      "contractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "topics": [
+        "transfer",
+        "CDH63CA3AZ3APIOWVOTPXAMZN4YX2Q5KZCYJQ4VJSJ7AQPGPRXAFBEC2",
+        "GBGJ2AOGHQR6OHV7TIYVD45OYR5UDPCWTJSLT6JGNX45UZLFLX3PNG4F",
+        "native"
+      ],
+      "data": "7000000"
+    },
+    {
+      "type": "contract",
+      "contractId": "CDH63CA3AZ3APIOWVOTPXAMZN4YX2Q5KZCYJQ4VJSJ7AQPGPRXAFBEC2",
+      "topics": [
+        "refund"
+      ],
+      "data": {
+        "amount": "7000000",
+        "from": "GBGJ2AOGHQR6OHV7TIYVD45OYR5UDPCWTJSLT6JGNX45UZLFLX3PNG4F"
+      }
+    }
+  ],
+  "eventsSource": "rpc.events.contractEventsXdr"
+}
