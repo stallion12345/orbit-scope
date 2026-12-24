@@ -10,6 +10,8 @@ node_modules/
 *.pem
 *secret*
 !.kiro/steering/*.md
+# The secret scanner itself contains no secrets.
+!scripts/scan-secrets.js
 
 # Stellar CLI local identities
 .stellar/
