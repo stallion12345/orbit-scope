@@ -70,5 +70,7 @@
       }
     }
   ],
-  "eventsSource": "rpc getTransaction events.contractEventsXdr"
+  "eventsSource": "rpc events.contractEventsXdr",
+  "returnValue": "CDH63CA3AZ3APIOWVOTPXAMZN4YX2Q5KZCYJQ4VJSJ7AQPGPRXAFBEC2",
+  "decoderVersion": 1
 }

@@ -7,11 +7,11 @@
   "author": "Chukwuemeka Chukwuma",
   "private": true,
   "engines": {
-    "node": ">=22.12"
+    "node": ">=22.13"
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env src/index.js",
-    "test": "node --test",
+    "test": "node --disable-warning=ExperimentalWarning --test",
     "check:stellar": "node --env-file-if-exists=.env scripts/check-stellar.js",
     "ensure:wasm": "node --env-file-if-exists=.env scripts/ensure-wasm-ttl.js"
   },

@@ -86,5 +86,7 @@
       }
     }
   ],
-  "eventsSource": "rpc getTransaction events.contractEventsXdr"
+  "eventsSource": "rpc events.contractEventsXdr",
+  "returnValue": "void",
+  "decoderVersion": 1
 }
