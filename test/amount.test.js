@@ -70,3 +70,12 @@ test('parseBaseUnits returns a BigInt', () => {
   assert.equal(parseBaseUnits('10000000'), 10000000n);
   assert.equal(parseBaseUnits(5n), 5n);
 });
+
+test('xlmToStroops parses decimal XLM strings exactly', async () => {
+  const { xlmToStroops } = await import('../src/xlm.js');
+  assert.equal(xlmToStroops('1'), 10000000n);
+  assert.equal(xlmToStroops('0.1'), 1000000n);
+  assert.equal(xlmToStroops('10002.5982774'), 100025982774n);
+  assert.equal(xlmToStroops('0.0000001'), 1n);
+  for (const bad of ['-1', '1.00000001', '1e3', '', 'abc', 1, null]) assert.throws(() => xlmToStroops(bad), RangeError, String(bad));
+});
