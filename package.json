@@ -13,7 +13,10 @@
     "start": "node --env-file-if-exists=.env src/index.js",
     "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.js\"",
     "check:stellar": "node --env-file-if-exists=.env scripts/check-stellar.js",
-    "ensure:wasm": "node --env-file-if-exists=.env scripts/ensure-wasm-ttl.js"
+    "ensure:wasm": "node --env-file-if-exists=.env scripts/ensure-wasm-ttl.js",
+    "refresh:facilitators": "node scripts/refresh-facilitators.js",
+    "ingest": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/ingest.js",
+    "derive": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/derive.js"
   },
   "dependencies": {
     "@stellar/mpp": "0.7.1",
