@@ -15,6 +15,9 @@
     "check:stellar": "node --env-file-if-exists=.env scripts/check-stellar.js"
   },
   "dependencies": {
-    "@stellar/stellar-sdk": "17.4.0"
+    "@stellar/mpp": "0.7.1",
+    "@stellar/stellar-sdk": "15.1.0",
+    "mppx": "0.6.31",
+    "viem": "2.57.15"
   }
 }
