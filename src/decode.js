@@ -96,6 +96,26 @@ function decodeReturnValue(resultMetaXdr) {
   }
 }
 
+/** Source and fee source of an envelope, without decoding operations (cheap filter for getTransactions scans). */
+export function decodeEnvelopeAccounts(envelopeXdr) {
+  const tx = TransactionBuilder.fromXDR(envelopeXdr, Networks.TESTNET);
+  const isFeeBump = !!tx.innerTransaction;
+  return { feeBump: isFeeBump, sourceAccount: (isFeeBump ? tx.innerTransaction : tx).source, feeSourceAccount: isFeeBump ? tx.feeSource : null };
+}
+
+/** Decode one getEvents record (base64 topic[] and value) into plain JSON. */
+export function decodeRpcEvent(ev) {
+  return {
+    id: ev.id,
+    ledger: ev.ledger,
+    txHash: ev.txHash,
+    contractId: ev.contractId || null,
+    type: ev.type,
+    topics: (ev.topic || []).map((t) => scv(toJ(xdr.ScVal.fromXDR(t, 'base64')))),
+    data: ev.value ? scv(toJ(xdr.ScVal.fromXDR(ev.value, 'base64'))) : null,
+  };
+}
+
 /**
  * @param {object} raw RPC transaction record (must contain envelopeXdr, status, ledger)
  * @param {string} hash transaction hash (getTransaction results do not include it; getTransactions items do as txHash)

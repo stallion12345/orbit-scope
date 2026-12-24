@@ -11,7 +11,7 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env src/index.js",
-    "test": "node --disable-warning=ExperimentalWarning --test",
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.js\"",
     "check:stellar": "node --env-file-if-exists=.env scripts/check-stellar.js",
     "ensure:wasm": "node --env-file-if-exists=.env scripts/ensure-wasm-ttl.js"
   },
