@@ -1,0 +1,34 @@
+# Dependencies
+node_modules/
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.secret
+*.key
+*.pem
+*secret*
+!.kiro/steering/*.md
+
+# Stellar CLI local identities
+.stellar/
+
+# Local data
+*.db
+*.sqlite
+data/
+
+# Build output
+dist/
+build/
+out/
+target/
+.soroban/
+coverage/
+
+# Logs / OS
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
