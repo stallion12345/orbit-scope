@@ -6,7 +6,7 @@
   "createdAt": "1798109684",
   "feeBump": false,
   "feeSourceAccount": null,
-  "outerFee": "174885",
+  "outerFeeStroops": "174885",
   "sourceAccount": "GBGJ2AOGHQR6OHV7TIYVD45OYR5UDPCWTJSLT6JGNX45UZLFLX3PNG4F",
   "innerHash": null,
   "memo": null,
@@ -14,23 +14,30 @@
     {
       "type": "invokeHostFunction",
       "source": null,
-      "hostFunction": "hostFunctionTypeCreateContractV2",
+      "hostFunction": "create_contract_v2",
       "createContract": true,
-      "executable": "contractExecutableWasm",
-      "wasmHash": "f9b7fdf860ce427097226f45f72b336763ca55d46c967076a94eb9682d8c484b",
-      "deployer": "GBGJ2AOGHQR6OHV7TIYVD45OYR5UDPCWTJSLT6JGNX45UZLFLX3PNG4F",
+      "executable": {
+        "wasm": "f9b7fdf860ce427097226f45f72b336763ca55d46c967076a94eb9682d8c484b"
+      },
+      "contractIdPreimage": {
+        "address": {
+          "address": "GBGJ2AOGHQR6OHV7TIYVD45OYR5UDPCWTJSLT6JGNX45UZLFLX3PNG4F",
+          "salt": "93e075e79ec9891825dc0ec9a3406e19e5a3158875fbf022e015d89585614494"
+        }
+      },
       "constructorArgs": [
         "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
         "GBGJ2AOGHQR6OHV7TIYVD45OYR5UDPCWTJSLT6JGNX45UZLFLX3PNG4F",
         "21be96e3f5de202ddbff5e5c0fa7195199ce37f8651347bdf5b58b217c9b5b00",
         "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
         "10000000",
-        5
+        "5"
       ],
       "auth": [
         {
-          "credentials": "sorobanCredentialsSourceAccount",
-          "address": null
+          "credentials": "source_account",
+          "address": null,
+          "signatureExpirationLedger": null
         }
       ]
     }
@@ -57,11 +64,11 @@
         "amount": "10000000",
         "commitment_key": "21be96e3f5de202ddbff5e5c0fa7195199ce37f8651347bdf5b58b217c9b5b00",
         "from": "GBGJ2AOGHQR6OHV7TIYVD45OYR5UDPCWTJSLT6JGNX45UZLFLX3PNG4F",
-        "refund_waiting_period": 5,
+        "refund_waiting_period": "5",
         "to": "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
         "token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
       }
     }
   ],
-  "eventsSource": "rpc.events.contractEventsXdr"
+  "eventsSource": "rpc getTransaction events.contractEventsXdr"
 }

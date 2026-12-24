@@ -6,7 +6,7 @@
   "createdAt": "1798108679",
   "feeBump": false,
   "feeSourceAccount": null,
-  "outerFee": "11817",
+  "outerFeeStroops": "11817",
   "sourceAccount": "GBGJ2AOGHQR6OHV7TIYVD45OYR5UDPCWTJSLT6JGNX45UZLFLX3PNG4F",
   "innerHash": null,
   "memo": null,
@@ -14,7 +14,7 @@
     {
       "type": "invokeHostFunction",
       "source": null,
-      "hostFunction": "hostFunctionTypeInvokeContract",
+      "hostFunction": "invoke_contract",
       "contract": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "function": "transfer",
       "args": [
@@ -24,8 +24,9 @@
       ],
       "auth": [
         {
-          "credentials": "sorobanCredentialsSourceAccount",
-          "address": null
+          "credentials": "source_account",
+          "address": null,
+          "signatureExpirationLedger": null
         }
       ]
     }
@@ -43,5 +44,5 @@
       "data": "1000000"
     }
   ],
-  "eventsSource": "rpc.events.contractEventsXdr"
+  "eventsSource": "rpc getTransaction events.contractEventsXdr"
 }

@@ -1,0 +1,22 @@
+{
+  "facilitator": "https://x402.org/facilitator",
+  "requirements": [
+    {
+      "scheme": "exact",
+      "network": "stellar:testnet",
+      "amount": "1000000",
+      "asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "payTo": "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
+      "maxTimeoutSeconds": 300,
+      "extra": {
+        "areFeesSponsored": true
+      }
+    }
+  ],
+  "paymentResponse": {
+    "success": true,
+    "payer": "GBGJ2AOGHQR6OHV7TIYVD45OYR5UDPCWTJSLT6JGNX45UZLFLX3PNG4F",
+    "transaction": "2846dc930bc679933c759fed5b086293ab1397d4361c6d776508e596b4167761",
+    "network": "stellar:testnet"
+  }
+}

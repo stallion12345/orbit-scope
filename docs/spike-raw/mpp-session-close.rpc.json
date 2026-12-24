@@ -1,8 +1,8 @@
 {
-  "latestLedger": 6417221,
-  "latestLedgerCloseTime": "1798109764",
-  "oldestLedger": 6296262,
-  "oldestLedgerCloseTime": "1797504964",
+  "latestLedger": 6417421,
+  "latestLedgerCloseTime": "1798110764",
+  "oldestLedger": 6296462,
+  "oldestLedgerCloseTime": "1797505964",
   "status": "SUCCESS",
   "txHash": "81beaf459264203d469027be9470fbe2ba494d901d2e672fbf7bfe7f18343537",
   "applicationOrder": 26,
