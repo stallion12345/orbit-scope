@@ -20,7 +20,8 @@ const watch = (over = {}) => ({
   knownChannelWasmHashes: new Set(KNOWN_CHANNEL_WASM_HASHES),
   ...over,
 });
-const range = { startLedger: 6417000, endLedger: 6417400 };
+// 400 ledgers is above FACILITATOR_SCAN_MAX_LEDGERS, so these tests force the scan on explicitly.
+const range = { startLedger: 6417000, endLedger: 6417400, scanFacilitators: true };
 
 test('poller finds all five spike transactions and stores raw records', async () => {
   const store = openDb(':memory:');
@@ -114,4 +115,26 @@ test('event filter groups respect the RPC limits', () => {
   const all = groups.flat();
   assert.equal(all.filter((f) => f.topics && f.contractIds).length, 2, '7 merchants -> 2 transfer filters');
   assert.equal(all.filter((f) => !f.topics && f.contractIds).length, 3, '12 channels -> 3 channel filters');
+});
+
+test('facilitator scan is automatic: off for large ranges, on for small ones', async () => {
+  const { shouldScanFacilitators, FACILITATOR_SCAN_MAX_LEDGERS } = await import('../src/poller.js');
+  assert.equal(shouldScanFacilitators('auto', 100, 100 + FACILITATOR_SCAN_MAX_LEDGERS), true);
+  assert.equal(shouldScanFacilitators('auto', 100, 101 + FACILITATOR_SCAN_MAX_LEDGERS), false);
+  assert.equal(shouldScanFacilitators(true, 1, 1000000), true);
+  assert.equal(shouldScanFacilitators(false, 1, 2), false);
+  assert.throws(() => shouldScanFacilitators('yes', 1, 2), RangeError);
+
+  // 400-ledger range in auto mode: no getTransactions scan, so x402 is found only via the merchant transfer filter
+  const store = openDb(':memory:');
+  const { fetchImpl, calls } = makeFakeRpc();
+  const stats = await pollRange(store, { startLedger: 6417000, endLedger: 6417400, watch: watch({ merchants: [SPARE] }), rpc: { fetchImpl } });
+  assert.equal(stats.facilitatorScan, false);
+  assert.equal(calls.includes('getTransactions'), false);
+  assert.equal(store.getRawTx(FIXTURES.x402), undefined);
+
+  // a small window in auto mode scans
+  const small = await pollRange(openDb(':memory:'), { startLedger: 6417300, endLedger: 6417400, watch: watch({ merchants: [SPARE] }), rpc: { fetchImpl } });
+  assert.equal(small.facilitatorScan, true);
+  assert.equal(small.reasons.facilitator_source_or_fee_source, 1);
 });

@@ -1,0 +1,64 @@
+{
+  "_about": "Receipts the spike merchant would have reported, rebuilt from real spike artifacts. Loaded with origin 'recorded' by npm run seed:fixtures.",
+  "_sources": {
+    "reference, reportedAt": "the mppx receipts saved by the spike: mpp-charge-pull.receipt.json, mpp-charge-push.receipt.json, mpp-session.run.json requests[] (reference = tx hash for charges; the per-request UUID is kept in receiptId for sessions)",
+    "merchant": "the spike's merchant account (MERCHANT_PUBLIC; recipient in mpp-session.run.json)",
+    "amount": "the spike's fixed price: scripts/spike/mpp-charge.js AMOUNT '0.1' XLM and mpp-session.js PRICE '0.1' XLM = 1000000 base units (pricePerRequestStroops in mpp-session.run.json)",
+    "resource": "the spike servers served '/paid'",
+    "session reference": "the channel contract ID from mpp-session.run.json (OrbitScope reconciles sessions per channel)",
+    "payer": "omitted: mppx receipts do not carry the payer"
+  },
+  "_not_included": "No x402 receipt: the spike x402 server did not run a receipt reporter, so the x402 settlement stays 'probable' and shows up as 'unreported'. This is intentional and truthful.",
+  "receipts": [
+    {
+      "receiptId": "mpp-charge:029398dc4dfcfd622d5c48e0e3cdc7e1451a27a5412cf9192850b843716acd04",
+      "protocol": "mpp-charge",
+      "merchant": "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
+      "asset": { "chain": "stellar", "network": "testnet", "assetId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC" },
+      "amount": "1000000",
+      "reference": "029398dc4dfcfd622d5c48e0e3cdc7e1451a27a5412cf9192850b843716acd04",
+      "resource": "/paid",
+      "reportedAt": "2026-12-24T10:37:38.727Z"
+    },
+    {
+      "receiptId": "mpp-charge:be6f151d7a01f458a7fcde67e22ea8014a581cdc16cb0d0d9d90de90cd3788ac",
+      "protocol": "mpp-charge",
+      "merchant": "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
+      "asset": { "chain": "stellar", "network": "testnet", "assetId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC" },
+      "amount": "1000000",
+      "reference": "be6f151d7a01f458a7fcde67e22ea8014a581cdc16cb0d0d9d90de90cd3788ac",
+      "resource": "/paid",
+      "reportedAt": "2026-12-24T10:37:58.747Z"
+    },
+    {
+      "receiptId": "mpp-session:CDH63CA3AZ3APIOWVOTPXAMZN4YX2Q5KZCYJQ4VJSJ7AQPGPRXAFBEC2:29a3187c-9acf-449c-b88c-10110e0bcced",
+      "protocol": "mpp-session",
+      "merchant": "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
+      "asset": { "chain": "stellar", "network": "testnet", "assetId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC" },
+      "amount": "1000000",
+      "reference": "CDH63CA3AZ3APIOWVOTPXAMZN4YX2Q5KZCYJQ4VJSJ7AQPGPRXAFBEC2",
+      "resource": "/paid",
+      "reportedAt": "2026-12-24T10:54:44.874Z"
+    },
+    {
+      "receiptId": "mpp-session:CDH63CA3AZ3APIOWVOTPXAMZN4YX2Q5KZCYJQ4VJSJ7AQPGPRXAFBEC2:b40ebc5c-a046-4627-88e0-85734aea6092",
+      "protocol": "mpp-session",
+      "merchant": "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
+      "asset": { "chain": "stellar", "network": "testnet", "assetId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC" },
+      "amount": "1000000",
+      "reference": "CDH63CA3AZ3APIOWVOTPXAMZN4YX2Q5KZCYJQ4VJSJ7AQPGPRXAFBEC2",
+      "resource": "/paid",
+      "reportedAt": "2026-12-24T10:54:45.622Z"
+    },
+    {
+      "receiptId": "mpp-session:CDH63CA3AZ3APIOWVOTPXAMZN4YX2Q5KZCYJQ4VJSJ7AQPGPRXAFBEC2:2f85b5da-a777-4c97-bfa3-5201af333e08",
+      "protocol": "mpp-session",
+      "merchant": "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
+      "asset": { "chain": "stellar", "network": "testnet", "assetId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC" },
+      "amount": "1000000",
+      "reference": "CDH63CA3AZ3APIOWVOTPXAMZN4YX2Q5KZCYJQ4VJSJ7AQPGPRXAFBEC2",
+      "resource": "/paid",
+      "reportedAt": "2026-12-24T10:54:46.369Z"
+    }
+  ]
+}

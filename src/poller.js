@@ -16,6 +16,18 @@ const EVENTS_PAGE = 1000;
 const TX_PAGE = 200;
 const MAX_PAGES = 10000;
 
+// The facilitator scan reads EVERY transaction in the range (getTransactions, 200 per page). Testnet carries
+// about 46 transactions per ledger (459 in a 10-ledger sample on 2026-12-24), so 120 ledgers (~10 minutes)
+// is about 5,500 transactions / ~28 requests. Larger ranges skip the scan unless it is forced on.
+export const FACILITATOR_SCAN_MAX_LEDGERS = 120;
+
+/** 'auto' scans only ranges of at most FACILITATOR_SCAN_MAX_LEDGERS ledgers; true/false force it. */
+export function shouldScanFacilitators(mode, startLedger, endLedger) {
+  if (mode === true || mode === false) return mode;
+  if (mode !== 'auto') throw new RangeError(`scanFacilitators must be true, false or 'auto', got ${mode}`);
+  return endLedger - startLedger <= FACILITATOR_SCAN_MAX_LEDGERS;
+}
+
 const symbolSeg = (s) => xdr.ScVal.scvSymbol(s).toXDR('base64');
 const addressSeg = (a) => Address.fromString(a).toScVal().toXDR('base64');
 const chunk = (arr, n) => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n));
@@ -73,12 +85,13 @@ export function isKnownChannelDeploy(decoded, contractId, knownWasm) {
  *           rpc?: object, origin?: 'live'|'synthetic', onStored?: (hash:string)=>any, scanFacilitators?: boolean,
  *           log?: (msg:string)=>void }} p
  */
-export async function pollRange(store, { startLedger, endLedger, watch, rpc, origin = 'live', onStored, scanFacilitators = true, log = () => {} }) {
+export async function pollRange(store, { startLedger, endLedger, watch, rpc, origin = 'live', onStored, scanFacilitators = 'auto', log = () => {} }) {
   if (!Number.isSafeInteger(startLedger) || startLedger <= 0) throw new RangeError(`startLedger must be a positive integer, got ${startLedger}`);
   const health = await getHealth(rpc);
   if (startLedger < health.oldestLedger) throw new RetentionError(startLedger, health.oldestLedger, health.latestLedger);
   const end = Math.min(endLedger ?? health.latestLedger + 1, health.latestLedger + 1);
-  const stats = { startLedger, endLedger: end, events: 0, stored: 0, alreadyStored: 0, reasons: {}, unknownOpens: 0, newChannels: [], txScanned: 0 };
+  const scan = shouldScanFacilitators(scanFacilitators, startLedger, end);
+  const stats = { startLedger, endLedger: end, events: 0, stored: 0, alreadyStored: 0, reasons: {}, unknownOpens: 0, newChannels: [], txScanned: 0, facilitatorScan: scan };
   if (end <= startLedger) return stats;
 
   const assetIds = new Set(watch.assets.map((a) => a.assetId));
@@ -129,7 +142,7 @@ export async function pollRange(store, { startLedger, endLedger, watch, rpc, ori
     await handleEvents(buildEventRequests({ assets: [], merchants: [], channels: stats.newChannels, includeOpen: false }));
   }
 
-  if (scanFacilitators && watch.facilitatorAccounts.size > 0) {
+  if (scan && watch.facilitatorAccounts.size > 0) {
     let res = await getTransactionsRaw({ startLedger, pagination: { limit: TX_PAGE } }, rpc);
     for (let page = 0; page < MAX_PAGES; page++) {
       const txs = res.transactions || [];

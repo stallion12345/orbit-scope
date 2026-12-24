@@ -16,7 +16,14 @@
     "ensure:wasm": "node --env-file-if-exists=.env scripts/ensure-wasm-ttl.js",
     "refresh:facilitators": "node scripts/refresh-facilitators.js",
     "ingest": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/ingest.js",
-    "derive": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/derive.js"
+    "derive": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/derive.js",
+    "reconcile": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/reconcile.js",
+    "seed:fixtures": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/seed-fixtures.js",
+    "demo": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/demo.js",
+    "api": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/api.js",
+    "traffic": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/traffic.js",
+    "doctor": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/doctor.js",
+    "scan:secrets": "node scripts/scan-secrets.js"
   },
   "dependencies": {
     "@stellar/mpp": "0.7.1",
@@ -24,6 +31,7 @@
     "@x402/core": "2.35.0",
     "@x402/fetch": "2.35.0",
     "@x402/stellar": "2.35.0",
+    "express": "5.3.0",
     "mppx": "0.6.31",
     "stellar-sdk-v17": "npm:@stellar/stellar-sdk@17.4.0",
     "viem": "2.57.15"
