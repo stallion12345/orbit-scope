@@ -13,6 +13,15 @@
 - Judges clone and run the repo, so the project must run from a clean clone using only the README instructions.
 - Windows note: on corporate networks with TLS interception, set `NODE_OPTIONS=--use-system-ca` for Node network calls.
 
+## UI currency rules
+
+- Store every amount as integer base units (BigInt or a decimal-digit string). Never use floats, and never pass a JS number for money.
+- Display amounts only through `formatAmount(baseUnits, decimals, { symbol, trim })` in `src/amount.js`. Read `decimals` from the asset record, never hardcode it at the call site. XLM and USDC on Stellar use 7. The default shows full precision; `trim` removes trailing zeros only and never rounds.
+- Every payment row shows an Asset column: the symbol, with a shortened contract ID on hover.
+- Provide an asset filter: All, XLM, USDC.
+- Compute totals and charts per asset. Never sum across assets. When "All" is selected, show one total per asset.
+- Label testnet clearly: "Testnet XLM, no monetary value". No fiat conversion in the demo.
+
 Reference docs:
 - https://skills.stellar.org/skills/agentic-payments/SKILL.md
 - https://developers.stellar.org/llms.txt
