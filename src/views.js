@@ -129,27 +129,57 @@ export function reconciliationView(row, receipt) {
   };
 }
 
-/** Per-asset payment counts and totals by effectiveTier (never summed across assets). Input: paymentView objects. */
+// "Settled": funds that reached a payee. Channel opens are deposits that stay locked in the channel; what the payee
+// received from a channel is the amount withdrawn at close. Shared by the Overview KPI (src/overview.js) and the
+// tier summary below, so the two always agree.
+export const SETTLED_CLASSES = Object.freeze(['transfer', 'mpp_charge', 'x402', 'mpp_channel_close']);
+export const isSettledPayment = (p) => SETTLED_CLASSES.includes(p.effectiveClass) && !!p.asset && !!p.amount;
+
+const TIER_ORDER = ['confirmed', 'probable', 'structural', 'unclassified'];
+// Row label for a tier split by whether the amount is settled. Structural rows are channel closes (settled) and
+// channel opens (deposited, locked in the channel).
+const splitLabel = (tier, settled) => (tier === 'structural'
+  ? (settled ? 'channel closes: settled (withdrawn to the payee)' : 'channel opens: deposited (locked in the channel)')
+  : (settled ? 'settled' : 'not settled (failed, deploy or other)'));
+export const TIER_SUMMARY_NOTE = 'Settled rows add up to the Settled volume KPI on the Overview (time range All). Channel deposits are not settled: they stay locked in the channel, and only the amount withdrawn at close reaches the payee.';
+
+/**
+ * Per-asset payment counts and totals by effectiveTier (never summed across assets). Input: paymentView objects.
+ * `byTier` is the plain split. `rows` splits each tier into settled and not-settled amounts, and `settled` is the sum
+ * of the settled rows, which equals the Settled volume KPI for the same payments.
+ */
 export function paymentSummary(payments) {
   const perAsset = new Map();
   let withoutAsset = 0;
+  const add = (o, p) => { o.count++; if (p.amount) o.total += BigInt(p.amount.baseUnits); };
   for (const p of payments) {
     if (!p.asset) {
       withoutAsset++;
       continue;
     }
     const k = `${p.asset.key.chain}:${p.asset.key.network}:${p.asset.key.assetId}`;
-    if (!perAsset.has(k)) perAsset.set(k, { asset: p.asset, byTier: {} });
-    const t = (perAsset.get(k).byTier[p.effectiveTier] ||= { count: 0, total: 0n });
-    t.count++;
-    if (p.amount) t.total += BigInt(p.amount.baseUnits);
+    if (!perAsset.has(k)) perAsset.set(k, { asset: p.asset, byTier: {}, split: new Map(), settled: { count: 0, total: 0n }, notSettled: { count: 0, total: 0n } });
+    const a = perAsset.get(k);
+    add((a.byTier[p.effectiveTier] ||= { count: 0, total: 0n }), p);
+    const settled = isSettledPayment(p);
+    const sk = `${p.effectiveTier}:${settled}`;
+    if (!a.split.has(sk)) a.split.set(sk, { tier: p.effectiveTier, settled, count: 0, total: 0n });
+    add(a.split.get(sk), p);
+    add(settled ? a.settled : a.notSettled, p);
   }
+  const view = (v, asset) => ({ count: v.count, total: amountView(v.total.toString(), asset) });
   return {
-    assets: [...perAsset.values()].map(({ asset, byTier }) => ({
+    assets: [...perAsset.values()].map(({ asset, byTier, split, settled, notSettled }) => ({
       asset,
-      byTier: Object.fromEntries(Object.entries(byTier).map(([tier, v]) => [tier, { count: v.count, total: amountView(v.total.toString(), asset) }])),
+      byTier: Object.fromEntries(Object.entries(byTier).map(([tier, v]) => [tier, view(v, asset)])),
+      rows: [...split.values()]
+        .sort((x, y) => TIER_ORDER.indexOf(x.tier) - TIER_ORDER.indexOf(y.tier) || Number(y.settled) - Number(x.settled))
+        .map((r) => ({ tier: r.tier, settled: r.settled, label: splitLabel(r.tier, r.settled), ...view(r, asset) })),
+      settled: view(settled, asset),
+      notSettled: view(notSettled, asset),
     })),
     withoutAsset,
+    note: TIER_SUMMARY_NOTE,
   };
 }
 

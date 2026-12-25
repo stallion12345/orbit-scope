@@ -2,13 +2,14 @@
 // Every number is computed from stored data. Amounts are integer base units (BigInt), formatted per asset, and
 // never summed across assets. Sparklines and deltas are returned only when the data is sufficient; otherwise null,
 // and the dashboard renders nothing for them.
-import { amountView, CLASS_LABELS } from './views.js';
+import { amountView, CLASS_LABELS, SETTLED_CLASSES, isSettledPayment } from './views.js';
 
 // "Settled volume": funds that reached a payee in a registered asset.
 //  - transfer / mpp_charge / x402: the single SAC transfer amount, payer -> payee
 //  - mpp_channel_close: the amount withdrawn to the recipient at close (the channel funder is the payer)
 // Excluded: mpp_channel_open (the deposit is locked in the channel, not settled), failed, other, contract_deploy.
-export const SETTLED_CLASSES = Object.freeze(['transfer', 'mpp_charge', 'x402', 'mpp_channel_close']);
+// SETTLED_CLASSES lives in views.js so the tier summary on the Reconciliation page uses the same rule.
+export { SETTLED_CLASSES };
 // Payments a receipt can confirm (a single SAC transfer referenced by its transaction hash).
 export const CONFIRMABLE_CLASSES = Object.freeze(['transfer', 'mpp_charge', 'x402']);
 export const SETTLED_DEFINITION = 'Settled volume: SAC transfers to a payee (transfers, x402 settlements, MPP charges) plus amounts withdrawn when a channel closed. Channel deposits are excluded because they stay locked in the channel. One value per asset; assets are never added together.';
@@ -35,7 +36,7 @@ export function checkUnit(unit) {
 }
 
 const assetKey = (a) => `${a.key.chain}:${a.key.network}:${a.key.assetId}`;
-const isSettled = (p) => SETTLED_CLASSES.includes(p.effectiveClass) && p.asset && p.amount;
+const isSettled = isSettledPayment;
 const frac = (v, peak) => (peak === 0n ? 0 : Number((v * 10000n) / peak) / 10000);
 const chooseUnit = (ts) => (Math.max(...ts) - Math.min(...ts) <= 48 * HOUR ? 'hour' : 'day');
 
@@ -205,6 +206,25 @@ export function receiptMatchRate(receiptRows) {
   return { matched, total, percent: total ? Math.round((matched * 100) / total) : null };
 }
 
+const pct = (n, total) => (total ? Math.round((n * 100) / total) : null);
+
+/**
+ * Receipt results split by kind. Payment receipts (mpp-charge, x402) reference one transaction and count when
+ * 'matched'. Session receipts (mpp-session) reference a channel and count when 'session_settled'. The protocol comes
+ * from the stored receipt (or the result's evidence); a result whose protocol is unknown is counted as a payment receipt.
+ */
+export function receiptBreakdown(receiptRows, receiptsById = new Map()) {
+  const isSession = (r) => (receiptsById.get(r.subject_id)?.protocol ?? r.evidence?.protocol) === 'mpp-session';
+  const session = receiptRows.filter(isSession);
+  const payment = receiptRows.filter((r) => !isSession(r));
+  const matched = payment.filter((r) => r.status === 'matched').length;
+  const settled = session.filter((r) => r.status === 'session_settled').length;
+  return {
+    payment: { matched, total: payment.length, percent: pct(matched, payment.length) },
+    session: { settled, total: session.length, percent: pct(settled, session.length) },
+  };
+}
+
 /**
  * Everything the Overview page shows.
  * `since` ('all' | '24h' | '7d') filters by ledger close time (receipts by reported time); `unit` picks the buckets.
@@ -254,6 +274,7 @@ export function buildOverview({ payments, rawRows, channels, reconRows, receipts
       },
       uniquePayers: uniquePayers(cur, channels),
       reconciliation: receiptMatchRate(receiptRows),
+      receipts: receiptBreakdown(receiptRows, receiptsById),
       confirmedByReceipt: confirmedByReceipt(cur),
       openExceptions: attentionCount,
       reconciliationResults: reconRows.length,

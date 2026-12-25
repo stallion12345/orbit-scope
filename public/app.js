@@ -273,11 +273,17 @@ function renderKpis(o) {
     delta: deltaLine(t.delta, (a) => String(a)), spark: t.sparkline ? sparkSvg(t.sparkline, 'Transactions indexed trend') : null }));
   cards.push(kpi({ label: 'Unique payers', value: String(k.uniquePayers), sub: 'accounts that sent settled payments', icon: 'payers', tone: 'cyan',
     help: 'Distinct payer accounts across settled payments in this range. For a channel close the payer is the channel funder.' }));
-  const r = k.reconciliation;
-  cards.push(kpi({ label: 'Reconciliation', value: r.total ? `${r.matched} of ${r.total}` : 'No receipts',
-    sub: r.total ? el('span', {}, `receipts matched (${r.percent}%) · `, el('a', { href: '#/reconciliation', text: `${k.openExceptions} open ${k.openExceptions === 1 ? 'exception' : 'exceptions'}` })) : 'No merchant receipts in this range.',
+  const { payment: pr, session: sr } = k.receipts;
+  const exceptionsLink = el('a', { href: '#/reconciliation', text: `${k.openExceptions} open ${k.openExceptions === 1 ? 'exception' : 'exceptions'}` });
+  cards.push(kpi({ label: 'Reconciliation', value: pr.total ? `${pr.matched} of ${pr.total}` : 'No payment receipts',
+    sub: (pr.total || sr.total)
+      ? el('span', { class: 'kpi-lines' },
+        el('span', { text: pr.total ? `payment receipts matched (${pr.percent}%)` : 'no charge or x402 receipts' }),
+        el('span', { text: sr.total ? `${sr.settled} of ${sr.total} session receipts settled` : 'no session receipts' }),
+        exceptionsLink)
+      : el('span', {}, 'No merchant receipts in this range. ', exceptionsLink),
     icon: 'recon', tone: 'amber',
-    help: 'Merchant receipts whose reconciliation result agrees with the ledger (matched, or session settled). Mismatched, duplicate and not-found receipts are exceptions.' }));
+    help: 'Payment receipts (MPP charge and x402) count when they match one transaction exactly. Session receipts count when the channel closed and the reported total was settled. Mismatched, duplicate and not-found receipts are exceptions.' }));
   $('kpis').replaceChildren(...cards);
 }
 
@@ -565,10 +571,10 @@ async function loadSummary() {
   try {
     const s = await getJson('/api/reconciliation/summary');
     const byAsset = new Map();
-    for (const a of s.payments.assets) byAsset.set(a.asset.key.assetId, { asset: a.asset, payments: a.byTier, recon: null });
+    for (const a of s.payments.assets) byAsset.set(a.asset.key.assetId, { asset: a.asset, payments: a, recon: null });
     for (const a of s.assets) {
       const k = a.asset.key.assetId;
-      if (!byAsset.has(k)) byAsset.set(k, { asset: a.asset, payments: {}, recon: null });
+      if (!byAsset.has(k)) byAsset.set(k, { asset: a.asset, payments: null, recon: null });
       byAsset.get(k).recon = a.bySubject;
     }
     if (byAsset.size === 0) {
@@ -577,9 +583,16 @@ async function loadSummary() {
     }
     const cards = [];
     for (const { asset, payments, recon } of byAsset.values()) {
-      const tierRows = ['confirmed', 'probable', 'structural', 'unclassified'].filter((t) => payments[t]).flatMap((t) => [
-        el('dt', {}, tierBadge(t), ` ${payments[t].count} tx`), el('dd', { text: payments[t].total.display }),
+      // Each tier is split into settled and not-settled rows; structural = channel closes (settled) and channel opens
+      // (deposited, locked). The settled rows add up to the Settled volume KPI.
+      const tierRows = (payments?.rows ?? []).flatMap((r) => [
+        el('dt', {}, tierBadge(r.tier), ` ${r.count} tx`, el('span', { class: 'secondary', text: r.label })),
+        el('dd', { text: r.total.display }),
       ]);
+      const totals = payments?.settled ? el('dl', { class: 'sum-totals' },
+        el('dt', { text: `Settled, ${payments.settled.count} tx (= Settled volume KPI)` }), el('dd', { text: payments.settled.total.display }),
+        el('dt', { text: `Not settled, ${payments.notSettled.count} tx` }), el('dd', { text: payments.notSettled.total.display }),
+      ) : null;
       const reconBlocks = recon ? Object.entries(recon).flatMap(([subject, statuses]) => [
         el('h4', { text: SUBJECT_TITLE[subject] ?? subject }),
         el('dl', {}, Object.entries(statuses).flatMap(([status, v]) => [
@@ -591,7 +604,9 @@ async function loadSummary() {
         el('h3', { title: asset.key.assetId, text: asset.symbol }),
         el('p', { class: 'secondary', text: `${asset.displayName} · SAC ${short(asset.key.assetId, 6)}` }),
         el('h4', { text: 'Payments by effective tier' }),
-        tierRows.length ? el('dl', {}, tierRows) : el('p', { class: 'state', text: 'No payments in this asset.' }),
+        tierRows.length ? el('dl', { class: 'tier-rows' }, tierRows) : el('p', { class: 'state', text: 'No payments in this asset.' }),
+        totals,
+        tierRows.length ? el('p', { class: 'note small', text: s.payments.note }) : null,
         reconBlocks,
       ));
     }
