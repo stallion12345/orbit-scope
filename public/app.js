@@ -68,6 +68,11 @@ function relative(iso) {
   }
   return '';
 }
+// Recorded (offline demo) data is old by design, so "10 hours ago" would mislead: outside live mode every time
+// is an absolute UTC stamp (YYYY-MM-DD HH:mm UTC) and relative times are not shown at all.
+const isLive = () => health?.mode === 'live';
+const stamp = (iso) => (!iso ? '—' : isLive() ? `${utc(iso)} UTC` : `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`);
+const ago = (iso) => (isLive() ? relative(iso) : '');
 const extLink = (href, text, what = 'stellar.expert') => (href ? el('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text, el('span', { class: 'visually-hidden', text: ` (opens ${what})` })) : '—');
 
 function copyButton(value, what) {
@@ -262,7 +267,7 @@ function renderKpis(o) {
   const t = k.transactionsIndexedTrend;
   const range = o.range.since === 'all'
     ? (health && health.oldestStoredLedger !== null ? `ledgers ${health.oldestStoredLedger} to ${health.latestStoredLedger}` : 'nothing indexed yet')
-    : `closed since ${utc(o.range.from)} UTC`;
+    : `closed since ${stamp(o.range.from)}`;
   cards.push(kpi({ label: 'Transactions indexed', value: String(k.transactionsIndexed), sub: range, icon: 'tx', tone: 'purple',
     help: 'Raw transactions stored from the Stellar RPC or loaded from committed fixtures.',
     delta: deltaLine(t.delta, (a) => String(a)), spark: t.sparkline ? sparkSvg(t.sparkline, 'Transactions indexed trend') : null }));
@@ -330,7 +335,7 @@ function renderVolume(series) {
     const h = b.fraction * plotH;
     if (h > 0) {
       chart.append(svg('rect', { class: 'bar', x: x.toFixed(2), y: (H - bottom - h).toFixed(2), width: barW.toFixed(2), height: h.toFixed(2), rx: 4, fill: `url(#${gid})` },
-        svg('title', { text: `${utc(b.start)} UTC: ${b.total.display} in ${b.count} ${b.count === 1 ? 'payment' : 'payments'}` })));
+        svg('title', { text: `${stamp(b.start)}: ${b.total.display} in ${b.count} ${b.count === 1 ? 'payment' : 'payments'}` })));
     }
     if (i % every === 0) chart.append(svg('text', { class: 'tick', x: (x + barW / 2).toFixed(2), y: H - 9, 'text-anchor': 'middle', text: s.unit === 'hour' ? b.start.slice(11, 16) : b.start.slice(5, 10) }));
   });
@@ -339,7 +344,7 @@ function renderVolume(series) {
     el('div', { class: 'table-wrap', tabindex: 0, role: 'region', 'aria-label': `${s.asset.symbol} volume data` },
       el('table', { class: 'compact' },
         el('thead', {}, el('tr', {}, el('th', { scope: 'col', text: 'Bucket start (UTC)' }), el('th', { scope: 'col', class: 'num', text: 'Payments' }), el('th', { scope: 'col', class: 'num', text: 'Settled' }))),
-        el('tbody', {}, s.buckets.map((b) => el('tr', {}, el('td', { class: 'mono', text: utc(b.start) }), el('td', { class: 'num', text: String(b.count) }), el('td', { class: 'num', text: b.total.display })))))));
+        el('tbody', {}, s.buckets.map((b) => el('tr', {}, el('td', { class: 'mono', text: stamp(b.start) }), el('td', { class: 'num', text: String(b.count) }), el('td', { class: 'num', text: b.total.display })))))));
   box.replaceChildren(el('div', { class: 'chart-asset' }, head, chart,
     el('p', { class: 'note small', text: `n = ${s.payments} settled payments in ${s.nonEmptyBuckets} of ${n} ${s.unit} buckets. Bars are bucket totals; empty buckets are zero; nothing is interpolated or smoothed.` }), table));
 }
@@ -349,7 +354,7 @@ function renderFeed(items) {
   $('live-pill').hidden = !live;
   const note = health?.mode === 'recorded'
     ? 'Recorded data. The poller is not running.'
-    : live ? `Poller running; next ledger ${health.poller.cursorLedger}.` : `Poller not running${health?.poller?.lastUpdate ? `; last cursor update ${utc(health.poller.lastUpdate)} UTC` : ''}.`;
+    : live ? `Poller running; next ledger ${health.poller.cursorLedger}.` : `Poller not running${health?.poller?.lastUpdate ? `; last cursor update ${stamp(health.poller.lastUpdate)}` : ''}.`;
   $('activity-feed-note').textContent = `Latest indexed transactions by ledger. ${note}`;
   const list = $('activity-feed');
   if (!items.length) {
@@ -361,7 +366,7 @@ function renderFeed(items) {
     el('span', { class: 'amt', text: a.amount?.display ?? '—' }),
     el('span', { class: 'meta' },
       el('span', { text: `ledger ${a.ledger}` }),
-      a.closedAt ? el('span', { title: `${utc(a.closedAt)} UTC`, text: relative(a.closedAt) }) : null,
+      a.closedAt ? (isLive() ? el('span', { title: stamp(a.closedAt), text: ago(a.closedAt) || stamp(a.closedAt) }) : el('span', { class: 'mono', text: stamp(a.closedAt) })) : null,
       originBadge(a.origin),
       extLink(a.explorer, short(a.txHash, 6)),
     ),
@@ -417,7 +422,7 @@ function compactPaymentRow(p) {
   const open = () => openEvidence(p.txHash);
   return el('tr', { class: 'clickable', onclick: (ev) => { if (!ev.target.closest('a,button')) open(); } },
     el('td', {}, el('button', { type: 'button', class: 'btn btn-small', 'aria-label': `Evidence for ${p.label}, transaction ${short(p.txHash, 6)}`, onclick: open }, 'Evidence')),
-    el('td', {}, el('span', { class: 'mono nowrap', text: utc(p.closedAt).slice(0, 10) }), el('span', { class: 'mono nowrap secondary', text: utc(p.closedAt).slice(11) }), el('span', { class: 'secondary', text: relative(p.closedAt) })),
+    el('td', {}, el('span', { class: 'mono nowrap', text: stamp(p.closedAt).slice(0, 10) }), el('span', { class: 'mono nowrap secondary', text: stamp(p.closedAt).slice(11) }), ago(p.closedAt) ? el('span', { class: 'secondary', text: ago(p.closedAt) }) : null),
     el('td', {}, classBadge(p)),
     el('td', {}, tierBadge(p.effectiveTier)),
     el('td', {}, p.reconciliation ? statusBadge(p.reconciliation.status, p.reconciliation.help) : el('span', { class: 'secondary', text: 'not reconciled' })),
@@ -431,7 +436,7 @@ function paymentRow(p) {
   const open = () => openEvidence(p.txHash);
   return el('tr', { class: 'clickable', onclick: (ev) => { if (!ev.target.closest('a,button')) open(); } },
     el('td', {}, el('button', { type: 'button', class: 'btn btn-small', 'aria-label': `Evidence for ${p.label}, transaction ${short(p.txHash, 6)}`, onclick: open }, 'Evidence')),
-    el('td', {}, el('span', { class: 'mono nowrap', text: utc(p.closedAt) }), el('span', { class: 'secondary', text: relative(p.closedAt) })),
+    el('td', {}, el('span', { class: 'mono nowrap', text: stamp(p.closedAt) }), ago(p.closedAt) ? el('span', { class: 'secondary', text: ago(p.closedAt) }) : null),
     el('td', {}, classBadge(p), p.class !== p.effectiveClass ? el('span', { class: 'secondary', text: `classifier: ${p.class}` }) : null),
     el('td', {}, tierBadge(p.effectiveTier), p.tier !== p.effectiveTier ? el('span', { class: 'secondary', text: `classifier: ${p.tier}` }) : null),
     el('td', {}, p.reconciliation ? statusBadge(p.reconciliation.status, p.reconciliation.help) : el('span', { class: 'secondary', text: 'not reconciled' })),
@@ -507,7 +512,7 @@ async function openEvidence(hash) {
         el('dt', { text: 'Amount' }), el('dd', {}, p.amount ? `${p.amount.display} (${p.amount.baseUnits} base units)` : '—'),
         el('dt', { text: 'Asset' }), el('dd', {}, p.asset ? el('span', { class: 'mono', text: `${p.asset.symbol} SAC ${p.asset.key.assetId}` }) : '—'),
         el('dt', { text: 'Payer → payee' }), el('dd', {}, addr(p.payer, 'payer address'), ' → ', addr(p.payee, 'payee address')),
-        el('dt', { text: 'Ledger / close time' }), el('dd', { text: `${p.ledger} · ${utc(p.closedAt)} UTC` }),
+        el('dt', { text: 'Ledger / close time' }), el('dd', { text: `${p.ledger} · ${stamp(p.closedAt)}` }),
         el('dt', { text: 'Origin' }), el('dd', {}, originBadge(p.origin)),
       ),
       el('h3', { text: 'Why the classifier chose this' }),
@@ -517,7 +522,7 @@ async function openEvidence(hash) {
         el('span', { class: 'mono', text: r.receiptId }), ' ',
         r.reconciliation ? statusBadge(r.reconciliation.status) : null,
         r.receiptId === p.confirmedByReceipt ? el('strong', { text: ' confirms this payment' }) : null,
-        el('span', { class: 'secondary', text: `${r.protocol} · ${r.amount?.display ?? ''} · ${r.resource ?? ''} · reported ${utc(r.reportedAt)} UTC · origin ${r.origin}` }),
+        el('span', { class: 'secondary', text: `${r.protocol} · ${r.amount?.display ?? ''} · ${r.resource ?? ''} · reported ${stamp(r.reportedAt)} · origin ${r.origin}` }),
         r.reconciliation ? el('ul', {}, (r.reconciliation.evidence?.reasons ?? []).map((x) => el('li', { text: x }))) : null,
       ))) : el('p', { class: 'state', text: p.effectiveClass === 'transfer' ? 'No receipt. Without one, this SAC transfer cannot be confirmed as an MPP charge.' : 'No receipt references this transaction hash.' }),
     );
