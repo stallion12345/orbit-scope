@@ -1,6 +1,88 @@
 # OrbitScope
 
-Agent payment observability for Stellar (x402 and MPP). **Stellar Testnet only.** No fiat values are shown anywhere; amounts are in the asset's own units (XLM, USDC) with 7 decimals.
+OrbitScope shows which Stellar agent payments can and cannot be proven from the ledger alone, and reconciles the rest against merchant receipts.
+
+| What you see on-chain | Can the ledger alone identify it? | What OrbitScope reports |
+|---|---|---|
+| Plain SAC transfer | No marker | transfer, unclassified |
+| MPP charge (pull, push or sponsored) | No. It's identical to a plain transfer | Unclassified until a merchant receipt matches, then a confirmed MPP charge |
+| x402 settlement via a known facilitator | Probably: fee bump by known facilitator accounts, payer only in the auth entry | x402, probable, then confirmed with a receipt |
+| MPP session open and close | Structurally: known channel wasm and open/close events | Channel open and close; per-request amounts are invisible |
+
+## Quickstart
+
+```
+git clone https://github.com/stallion12345/orbit-scope.git
+cd orbit-scope && npm install
+npm start
+```
+
+Then open http://127.0.0.1:3000/. No keys and no network access are needed after `npm install`: the demo loads committed real Stellar Testnet data (recorded spike transactions plus the synthetic run with its fault-injection cases). On Windows PowerShell 5, run `cd orbit-scope` and `npm install` as separate commands.
+
+![Offline demo (npm start), Overview, dark theme](docs/screenshots/desktop-dark.png)
+
+Stellar Testnet only. No fiat values are shown anywhere; amounts are in the asset's own units (XLM, USDC) with 7 decimals.
+
+## Stellar evidence (contract IDs / transaction hashes)
+
+All on testnet; view at `https://stellar.expert/explorer/testnet/tx/<hash>`.
+
+Every transaction below is in the offline demo: the recorded ones from `docs/spike-raw/` (origin `recorded`), the synthetic run from `docs/synthetic-raw/` (origin `synthetic`).
+
+Recorded spike transactions (analysed in [docs/FINDINGS.md](docs/FINDINGS.md)):
+
+| What | Transaction hash |
+|---|---|
+| MPP charge, pull | `029398dc4dfcfd622d5c48e0e3cdc7e1451a27a5412cf9192850b843716acd04` |
+| MPP charge, push | `be6f151d7a01f458a7fcde67e22ea8014a581cdc16cb0d0d9d90de90cd3788ac` |
+| MPP session open (channel `CDH63CA3AZ3APIOWVOTPXAMZN4YX2Q5KZCYJQ4VJSJ7AQPGPRXAFBEC2`) | `079443ea17f4b7d8ee11aae7a4ad6a75f538b6fd59ba8ad9ccf115fa85ba12e4` |
+| MPP session close | `81beaf459264203d469027be9470fbe2ba494d901d2e672fbf7bfe7f18343537` |
+| x402 via x402.org facilitator | `2846dc930bc679933c759fed5b086293ab1397d4361c6d776508e596b4167761` |
+
+Synthetic traffic run on 2026-12-24 (`npm run traffic`):
+
+| What | Transaction hash | Reconciliation |
+|---|---|---|
+| Channel open (`CCZXV4X2MPQMQL3ZHRYLHG3L72GDN4TFFZTANLJ7L2IEC2WGHRU72TFH`) | `eaa438eba3a2592d0cf2a360a6db90705a979df4df28ddd520d84df16355b3ff` | |
+| MPP charge, pull | `c6e66eaaee005ec20b91aa77c6d86fd1a518b77ccec54f6c4e3ea845c4787f7d` | matched, confirmed |
+| MPP charge, push | `c56195e4dad3f0299c0b02620ae004b32c0f7593276b91ffd7e7b0b7770e8aab` | matched, confirmed |
+| MPP charge with misreported receipt | `6e360748686821916b81991d3a7634413641f334ce0130fc4ff1cb1540e015c4` | amount_mismatch |
+| Channel close (4 requests, 0.4 XLM) | `c366fb604e8eac97d47a1a8c960a7a14a2716291b8baebbfea9bb90e57b2ddf5` | session_settled |
+| x402 | `d424d16bcfaf168a71c7ca204488b726848254cc28f4bfa8f6b8a68a962beaa8` | matched, confirmed |
+| Receipt for a nonexistent hash | (none) | not_found |
+| Duplicate claim on the pull charge | (none) | duplicate_reference |
+
+Sponsored MPP charge (Task 10, recorded; see [docs/FINDINGS.md](docs/FINDINGS.md#sponsored-mpp-charge-task-10-2026-12-24)):
+
+| What | Transaction hash | Result |
+|---|---|---|
+| MPP charge with server `feePayer` (fee bump by spare, inner source = merchant) | `f9be4c245d411d0e28f687fed72b7dfafd51330d717ad3dd3576724794349185` | `transfer`/unclassified on-chain (not mislabelled as x402); confirmed `mpp_charge` with its receipt |
+
+Channel contract IDs (all one-way channels deployed by this project from wasm `f9b7fdf8…8c484b`):
+
+| Channel contract | Open tx | Close tx | Notes |
+|---|---|---|---|
+| `CDH63CA3AZ3APIOWVOTPXAMZN4YX2Q5KZCYJQ4VJSJ7AQPGPRXAFBEC2` | `079443ea17f4b7d8ee11aae7a4ad6a75f538b6fd59ba8ad9ccf115fa85ba12e4` | `81beaf459264203d469027be9470fbe2ba494d901d2e672fbf7bfe7f18343537` | spike session, 3 requests |
+| `CCZXV4X2MPQMQL3ZHRYLHG3L72GDN4TFFZTANLJ7L2IEC2WGHRU72TFH` | `eaa438eba3a2592d0cf2a360a6db90705a979df4df28ddd520d84df16355b3ff` | `c366fb604e8eac97d47a1a8c960a7a14a2716291b8baebbfea9bb90e57b2ddf5` | synthetic traffic, 4 requests |
+| `CA63LVEI6JSHSPX5KB7H726PCL7KFFRQZTDIKS56CLWWW37VD45S4RLK` | `4424f9234c0ab87d08abdcc82723c6e949d23a843b56d129acd3feeec6e5ba34` | not closed | orphaned by a failed spike run; 1 XLM still locked; not ingested into the demo data |
+| `CDDKER5546UAYXOAFHBWBND6GBPJ75S4I4ERA7SLWHQNGTWSHN3I6A5U` | `1f0d4fb31414dbaa0dfe83fc83764e947c90fc113afeba1b21ab7bb18758173a` | not closed | orphaned by a failed spike run; 1 XLM still locked; not ingested into the demo data |
+
+Other: channel contract code (wasm) `f9b7fdf860ce427097226f45f72b336763ca55d46c967076a94eb9682d8c484b`, TTL extended in `815d9be6a960187a5143edf4d3df1303a8ae29d8fa043f85307a579262d48820` (live until ledger 6917673). Token: native XLM via its SAC `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`.
+
+Deliberately **not** listed as evidence: the `npm run check:stellar` smoke-test payments (plain classic XLM payments that only prove the environment works) and Friendbot funding transactions.
+
+## Architecture and testing
+
+- **Pure, versioned classification rules** (`src/classify.js`, rule version shown on every payment): the classifier never returns "confirmed"; only a receipt that matches the transaction hash, asset contract, recipient and amount in stroops can confirm a payment. The reconciler (`src/reconcile.js`) is pure and versioned too.
+- **Raw-first, idempotent storage** (`src/db.js`, built-in `node:sqlite`, STRICT tables): raw RPC records are stored unchanged and everything else is derived from them, so re-running ingestion, derivation or reconciliation gives the same rows. Amounts are integer base units stored as text, never floats.
+- **Tests**: 132 tests with `node:test` (`npm test`), including the five spike fixtures, negative classification cases, the reconciler statuses, the API, WCAG contrast of both themes, and a check that the offline demo contains the `amount_mismatch`, `not_found` and `duplicate_reference` exceptions.
+- **Strict Content-Security-Policy**: the dashboard loads only its own files (no CDN, no web fonts, no inline scripts or styles), and all API data is inserted as text.
+- **Secret scan**: `npm run scan:secrets` checks every tracked file and the whole git history for Stellar secret seeds, API keys and private-key headers, and checks that `.env` is git-ignored.
+- **Offline demo from committed fixtures**: `npm start` needs no keys and no network; it seeds `docs/spike-raw/` and `docs/synthetic-raw/` into `data/demo.db`. Live ingestion is a separate mode (see "Live mode").
+
+## External signal
+
+pending
 
 ## What it does
 
@@ -15,13 +97,11 @@ OrbitScope watches the Stellar testnet ledger, stores raw transactions, classifi
 
 ### Dashboard
 
-![Overview, live mode, dark theme: recorded and synthetic data with fault-injection cases](docs/screenshots/live-dark.png)
-
 | Screenshot | What it shows |
 |---|---|
-| [`docs/screenshots/desktop-dark.png`](docs/screenshots/desktop-dark.png) | Overview of the offline demo (`npm start`, recorded data), dark theme |
+| [`docs/screenshots/desktop-dark.png`](docs/screenshots/desktop-dark.png) | Overview of the offline demo (`npm start`, recorded + synthetic fixtures), dark theme |
 | [`docs/screenshots/desktop-light.png`](docs/screenshots/desktop-light.png) | The same page, light theme |
-| [`docs/screenshots/live-dark.png`](docs/screenshots/live-dark.png) | Overview in live mode over recorded + synthetic data (volume chart shown because there are at least 8 settled payments in at least 3 hour buckets) |
+| [`docs/screenshots/live-dark.png`](docs/screenshots/live-dark.png) | Overview in live mode (`npm run api`): Network card with the latest ledger and protocol from the RPC |
 | [`docs/screenshots/reconciliation-dark.png`](docs/screenshots/reconciliation-dark.png) | Reconciliation page: the three fault-injection cases as exceptions, per-asset summary |
 | [`docs/screenshots/methodology-light.png`](docs/screenshots/methodology-light.png) | Methodology page |
 | [`docs/screenshots/evidence-dialog.png`](docs/screenshots/evidence-dialog.png) | Evidence dialog for the recorded x402 settlement |
@@ -72,7 +152,7 @@ npm install
 npm start
 ```
 
-`npm start` (same as `npm run demo`) creates `data/demo.db`, loads the committed real testnet transactions from `docs/spike-raw/` (origin `recorded`), derives, reconciles and serves the dashboard on **http://127.0.0.1:3000/** and the API under `/api`:
+`npm start` (same as `npm run demo`) creates `data/demo.db`, loads the committed real testnet transactions and receipts from `docs/spike-raw/` (origin `recorded`) and `docs/synthetic-raw/` (origin `synthetic`, the `npm run traffic` run with its fault-injection cases), derives, reconciles and serves the dashboard on **http://127.0.0.1:3000/** and the API under `/api`:
 
 - http://127.0.0.1:3000/ (dashboard)
 - http://127.0.0.1:3000/api (endpoint list)
@@ -93,7 +173,7 @@ Other offline commands:
 ```
 npm test                  # unit tests (node:test)
 npm run doctor            # environment checks and next steps
-npm run seed:fixtures     # load docs/spike-raw/ into data/orbitscope.db (no RPC, no keys)
+npm run seed:fixtures     # load docs/spike-raw/ and docs/synthetic-raw/ into data/orbitscope.db (no RPC, no keys)
 npm run scan:secrets      # fail if a secret pattern is in any tracked file or in git history
 ```
 
@@ -140,60 +220,16 @@ Endpoint: `https://soroban-testnet.stellar.org` (from the `@stellar/mpp` `SOROBA
 
 `npm run traffic` makes **real** testnet payments between the configured merchant and agent accounts, run by a demo merchant server in the same process: two MPP charges, one MPP charge whose receipt **deliberately misreports** the amount, one MPP session (channel open, 4 paid requests, close) and one x402 payment through the public x402.org facilitator. It also injects receipt faults: a receipt for a **nonexistent** transaction hash and a **duplicate** claim on a real charge. Everything it creates is tagged `origin: "synthetic"`. It refuses to start if the planned outflow (1.6 XLM gross, most of the 1 XLM channel deposit is refunded at close) exceeds `TRAFFIC_BUDGET_XLM` (default 3) or if the agent would drop below a 2 XLM reserve. Re-running makes new payments; receipts are idempotent.
 
-Origins in the data: `recorded` = real historical spike transactions from `docs/spike-raw/` (offline demo); `synthetic` = created by `npm run traffic`; `live` = anything else picked up by ingestion. A label is never downgraded (synthetic > recorded > live).
+The synthetic run of 2026-12-24 is committed in `docs/synthetic-raw/`: its 6 raw transactions and 10 receipts (including the three fault-injection receipts) were exported unchanged from the database by `scripts/export-synthetic.js`, with each receipt's original received time, so the offline demo reproduces the same reconciliation results. Nothing in it was edited or generated afterwards.
+
+Origins in the data: `recorded` = real historical spike transactions from `docs/spike-raw/`; `synthetic` = created by `npm run traffic` (committed in `docs/synthetic-raw/`); `live` = anything else picked up by ingestion. The offline demo contains recorded and synthetic data only. A label is never downgraded (synthetic > recorded > live).
 
 The recorded receipts in `docs/spike-raw/recorded-receipts.json` were rebuilt from the real mppx receipts saved by the spike plus the spike's fixed price and merchant (the sources are listed in that file). No x402 receipt was recorded, because the spike's x402 server did not report receipts, so the recorded x402 settlement shows as `probable` and `unreported`.
 
-## Stellar evidence (contract IDs / transaction hashes)
-
-All on testnet; view at `https://stellar.expert/explorer/testnet/tx/<hash>`.
-
-Recorded spike transactions (the offline demo data, analysed in [docs/FINDINGS.md](docs/FINDINGS.md)):
-
-| What | Transaction hash |
-|---|---|
-| MPP charge, pull | `029398dc4dfcfd622d5c48e0e3cdc7e1451a27a5412cf9192850b843716acd04` |
-| MPP charge, push | `be6f151d7a01f458a7fcde67e22ea8014a581cdc16cb0d0d9d90de90cd3788ac` |
-| MPP session open (channel `CDH63CA3AZ3APIOWVOTPXAMZN4YX2Q5KZCYJQ4VJSJ7AQPGPRXAFBEC2`) | `079443ea17f4b7d8ee11aae7a4ad6a75f538b6fd59ba8ad9ccf115fa85ba12e4` |
-| MPP session close | `81beaf459264203d469027be9470fbe2ba494d901d2e672fbf7bfe7f18343537` |
-| x402 via x402.org facilitator | `2846dc930bc679933c759fed5b086293ab1397d4361c6d776508e596b4167761` |
-
-Synthetic traffic run on 2026-12-24 (`npm run traffic`):
-
-| What | Transaction hash | Reconciliation |
-|---|---|---|
-| Channel open (`CCZXV4X2MPQMQL3ZHRYLHG3L72GDN4TFFZTANLJ7L2IEC2WGHRU72TFH`) | `eaa438eba3a2592d0cf2a360a6db90705a979df4df28ddd520d84df16355b3ff` | |
-| MPP charge, pull | `c6e66eaaee005ec20b91aa77c6d86fd1a518b77ccec54f6c4e3ea845c4787f7d` | matched, confirmed |
-| MPP charge, push | `c56195e4dad3f0299c0b02620ae004b32c0f7593276b91ffd7e7b0b7770e8aab` | matched, confirmed |
-| MPP charge with misreported receipt | `6e360748686821916b81991d3a7634413641f334ce0130fc4ff1cb1540e015c4` | amount_mismatch |
-| Channel close (4 requests, 0.4 XLM) | `c366fb604e8eac97d47a1a8c960a7a14a2716291b8baebbfea9bb90e57b2ddf5` | session_settled |
-| x402 | `d424d16bcfaf168a71c7ca204488b726848254cc28f4bfa8f6b8a68a962beaa8` | matched, confirmed |
-| Receipt for a nonexistent hash | (none) | not_found |
-| Duplicate claim on the pull charge | (none) | duplicate_reference |
-
-Sponsored MPP charge (Task 10, recorded; see [docs/FINDINGS.md](docs/FINDINGS.md#sponsored-mpp-charge-task-10-2026-12-24)):
-
-| What | Transaction hash | Result |
-|---|---|---|
-| MPP charge with server `feePayer` (fee bump by spare, inner source = merchant) | `f9be4c245d411d0e28f687fed72b7dfafd51330d717ad3dd3576724794349185` | `transfer`/unclassified on-chain (not mislabelled as x402); confirmed `mpp_charge` with its receipt |
-
-Channel contract IDs (all one-way channels deployed by this project from wasm `f9b7fdf8…8c484b`):
-
-| Channel contract | Open tx | Close tx | Notes |
-|---|---|---|---|
-| `CDH63CA3AZ3APIOWVOTPXAMZN4YX2Q5KZCYJQ4VJSJ7AQPGPRXAFBEC2` | `079443ea17f4b7d8ee11aae7a4ad6a75f538b6fd59ba8ad9ccf115fa85ba12e4` | `81beaf459264203d469027be9470fbe2ba494d901d2e672fbf7bfe7f18343537` | spike session, 3 requests |
-| `CCZXV4X2MPQMQL3ZHRYLHG3L72GDN4TFFZTANLJ7L2IEC2WGHRU72TFH` | `eaa438eba3a2592d0cf2a360a6db90705a979df4df28ddd520d84df16355b3ff` | `c366fb604e8eac97d47a1a8c960a7a14a2716291b8baebbfea9bb90e57b2ddf5` | synthetic traffic, 4 requests |
-| `CA63LVEI6JSHSPX5KB7H726PCL7KFFRQZTDIKS56CLWWW37VD45S4RLK` | `4424f9234c0ab87d08abdcc82723c6e949d23a843b56d129acd3feeec6e5ba34` | not closed | orphaned by a failed spike run; 1 XLM still locked; not ingested into the demo data |
-| `CDDKER5546UAYXOAFHBWBND6GBPJ75S4I4ERA7SLWHQNGTWSHN3I6A5U` | `1f0d4fb31414dbaa0dfe83fc83764e947c90fc113afeba1b21ab7bb18758173a` | not closed | orphaned by a failed spike run; 1 XLM still locked; not ingested into the demo data |
-
-Other: channel contract code (wasm) `f9b7fdf860ce427097226f45f72b336763ca55d46c967076a94eb9682d8c484b`, TTL extended in `815d9be6a960187a5143edf4d3df1303a8ae29d8fa043f85307a579262d48820` (live until ledger 6917673). Token: native XLM via its SAC `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`.
-
-Deliberately **not** listed as evidence: the `npm run check:stellar` smoke-test payments (plain classic XLM payments that only prove the environment works) and Friendbot funding transactions.
-
 ## What is mocked or unfinished
 
-- The dashboard has no charts (deliberately: no made-up numbers) and no live auto-refresh; reload the page to see new data.
-- The offline demo uses **recorded** historical transactions, not a live feed. Its receipts were rebuilt from the spike's saved mppx receipts plus the spike's fixed price (see above).
+- The dashboard has no live auto-refresh; reload the page to see new data. Charts use only stored counts and amounts.
+- The offline demo shows **committed historical** testnet data (recorded spike transactions and the synthetic run of 2026-12-24), not a live feed. The recorded receipts were rebuilt from the spike's saved mppx receipts plus the spike's fixed price (see above); the synthetic receipts are exactly what the demo merchant reported.
 - Only Stellar **testnet**; mainnet entries in the asset registry are intentionally empty; other chains are future work.
 - Only USDC and XLM SACs are registered assets; transfers of other tokens are classified `other` and never guessed.
 - Facilitator detection relies on a cached signer list from one facilitator (x402.org); signers can rotate (see Limits).

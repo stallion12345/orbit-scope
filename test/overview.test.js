@@ -26,7 +26,7 @@ const pv = (over) => ({ txHash: String(++n).padStart(64, '0'), effectiveClass: '
 
 async function withApi(fn, opts = {}) {
   const store = openDb(':memory:');
-  seedFixtures(store, { watch });
+  seedFixtures(store, { watch, includeSynthetic: false });
   const server = createApp(store, { labels: new Map(), ...opts }).listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
   const url = `http://127.0.0.1:${server.address().port}`;
@@ -111,7 +111,7 @@ test('labels: only valid Stellar addresses and short printable labels', () => {
 
 test('network info: recorded mode reports the ledger range and never calls the RPC; live mode uses the RPC with fallback', async () => {
   const store = openDb(':memory:');
-  seedFixtures(store, { watch });
+  seedFixtures(store, { watch, includeSynthetic: false });
   let calls = 0;
   const rec = await makeNetworkInfo({ mode: 'recorded', store, latestLedger: async () => { calls++; return { sequence: 1 }; } })();
   assert.equal(calls, 0);

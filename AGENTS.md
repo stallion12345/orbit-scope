@@ -43,4 +43,4 @@ Windows PowerShell 5: run commands one at a time; do not chain with `&&`; do not
 - `scripts/screenshots.js` dashboard screenshots via a local Edge/Chrome (DevTools protocol), `npm run screenshots`
 - `src/db.js` node:sqlite schema (STRICT tables, TEXT base-unit amounts)
 - `src/assets.js` asset registry; `src/networks.js` network-name mapping; `src/config.js` known channel wasm
-- `docs/spike-raw/` committed real testnet fixtures (also the offline demo data); `docs/FINDINGS.md` spike results
+- `docs/spike-raw/` committed real testnet fixtures (origin recorded); `docs/synthetic-raw/` the traffic run exported unchanged by `scripts/export-synthetic.js` (origin synthetic); both are the offline demo data; `docs/FINDINGS.md` spike results

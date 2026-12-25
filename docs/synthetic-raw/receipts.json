@@ -1,0 +1,176 @@
+{
+  "_about": "Real Stellar Testnet data created by npm run traffic on 2026-12-24 (origin synthetic), including fault-injection receipts. Exported unchanged by scripts/export-synthetic.js.",
+  "receipts": [
+    {
+      "receivedAt": "2026-12-24T12:33:00.126Z",
+      "receipt": {
+        "receiptId": "mpp-charge:c6e66eaaee005ec20b91aa77c6d86fd1a518b77ccec54f6c4e3ea845c4787f7d",
+        "protocol": "mpp-charge",
+        "merchant": "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
+        "asset": {
+          "chain": "stellar",
+          "network": "testnet",
+          "assetId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+        },
+        "amount": "1000000",
+        "reference": "c6e66eaaee005ec20b91aa77c6d86fd1a518b77ccec54f6c4e3ea845c4787f7d",
+        "resource": "/charge",
+        "reportedAt": "2026-12-24T12:33:00.042Z"
+      }
+    },
+    {
+      "receivedAt": "2026-12-24T12:33:03.471Z",
+      "receipt": {
+        "receiptId": "mpp-charge:c56195e4dad3f0299c0b02620ae004b32c0f7593276b91ffd7e7b0b7770e8aab",
+        "protocol": "mpp-charge",
+        "merchant": "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
+        "asset": {
+          "chain": "stellar",
+          "network": "testnet",
+          "assetId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+        },
+        "amount": "1000000",
+        "reference": "c56195e4dad3f0299c0b02620ae004b32c0f7593276b91ffd7e7b0b7770e8aab",
+        "resource": "/charge",
+        "reportedAt": "2026-12-24T12:33:03.448Z"
+      }
+    },
+    {
+      "receivedAt": "2026-12-24T12:33:08.088Z",
+      "receipt": {
+        "receiptId": "mpp-charge:6e360748686821916b81991d3a7634413641f334ce0130fc4ff1cb1540e015c4",
+        "protocol": "mpp-charge",
+        "merchant": "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
+        "asset": {
+          "chain": "stellar",
+          "network": "testnet",
+          "assetId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+        },
+        "amount": "1000001",
+        "reference": "6e360748686821916b81991d3a7634413641f334ce0130fc4ff1cb1540e015c4",
+        "resource": "/charge-misreport",
+        "reportedAt": "2026-12-24T12:33:08.072Z"
+      }
+    },
+    {
+      "receivedAt": "2026-12-24T12:33:08.998Z",
+      "receipt": {
+        "receiptId": "mpp-session:CCZXV4X2MPQMQL3ZHRYLHG3L72GDN4TFFZTANLJ7L2IEC2WGHRU72TFH:7c0b66e8-04a0-430e-980d-109a34c60c2a",
+        "protocol": "mpp-session",
+        "merchant": "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
+        "asset": {
+          "chain": "stellar",
+          "network": "testnet",
+          "assetId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+        },
+        "amount": "1000000",
+        "reference": "CCZXV4X2MPQMQL3ZHRYLHG3L72GDN4TFFZTANLJ7L2IEC2WGHRU72TFH",
+        "resource": "/session",
+        "reportedAt": "2026-12-24T12:33:08.992Z"
+      }
+    },
+    {
+      "receivedAt": "2026-12-24T12:33:09.879Z",
+      "receipt": {
+        "receiptId": "mpp-session:CCZXV4X2MPQMQL3ZHRYLHG3L72GDN4TFFZTANLJ7L2IEC2WGHRU72TFH:f3b6b3d6-a7b2-49dc-833f-885c1836febb",
+        "protocol": "mpp-session",
+        "merchant": "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
+        "asset": {
+          "chain": "stellar",
+          "network": "testnet",
+          "assetId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+        },
+        "amount": "1000000",
+        "reference": "CCZXV4X2MPQMQL3ZHRYLHG3L72GDN4TFFZTANLJ7L2IEC2WGHRU72TFH",
+        "resource": "/session",
+        "reportedAt": "2026-12-24T12:33:09.875Z"
+      }
+    },
+    {
+      "receivedAt": "2026-12-24T12:33:10.757Z",
+      "receipt": {
+        "receiptId": "mpp-session:CCZXV4X2MPQMQL3ZHRYLHG3L72GDN4TFFZTANLJ7L2IEC2WGHRU72TFH:586f0afa-3c18-4ebf-9459-f25988ce4b73",
+        "protocol": "mpp-session",
+        "merchant": "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
+        "asset": {
+          "chain": "stellar",
+          "network": "testnet",
+          "assetId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+        },
+        "amount": "1000000",
+        "reference": "CCZXV4X2MPQMQL3ZHRYLHG3L72GDN4TFFZTANLJ7L2IEC2WGHRU72TFH",
+        "resource": "/session",
+        "reportedAt": "2026-12-24T12:33:10.752Z"
+      }
+    },
+    {
+      "receivedAt": "2026-12-24T12:33:11.727Z",
+      "receipt": {
+        "receiptId": "mpp-session:CCZXV4X2MPQMQL3ZHRYLHG3L72GDN4TFFZTANLJ7L2IEC2WGHRU72TFH:cd879738-4f34-4ca2-a483-675b44370900",
+        "protocol": "mpp-session",
+        "merchant": "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
+        "asset": {
+          "chain": "stellar",
+          "network": "testnet",
+          "assetId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+        },
+        "amount": "1000000",
+        "reference": "CCZXV4X2MPQMQL3ZHRYLHG3L72GDN4TFFZTANLJ7L2IEC2WGHRU72TFH",
+        "resource": "/session",
+        "reportedAt": "2026-12-24T12:33:11.719Z"
+      }
+    },
+    {
+      "receivedAt": "2026-12-24T12:33:28.961Z",
+      "receipt": {
+        "receiptId": "x402:d424d16bcfaf168a71c7ca204488b726848254cc28f4bfa8f6b8a68a962beaa8",
+        "protocol": "x402",
+        "merchant": "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
+        "payer": "GBGJ2AOGHQR6OHV7TIYVD45OYR5UDPCWTJSLT6JGNX45UZLFLX3PNG4F",
+        "asset": {
+          "chain": "stellar",
+          "network": "testnet",
+          "assetId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+        },
+        "amount": "1000000",
+        "reference": "d424d16bcfaf168a71c7ca204488b726848254cc28f4bfa8f6b8a68a962beaa8",
+        "resource": "/x402",
+        "reportedAt": "2026-12-24T12:33:28.929Z"
+      }
+    },
+    {
+      "receivedAt": "2026-12-24T12:33:29.063Z",
+      "receipt": {
+        "receiptId": "synthetic-fault:nonexistent-tx",
+        "protocol": "mpp-charge",
+        "merchant": "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
+        "asset": {
+          "chain": "stellar",
+          "network": "testnet",
+          "assetId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+        },
+        "amount": "1000000",
+        "reference": "706236103a132d9571af1890be82f1f005bc081f0eb28a292dcde433c16a5e57",
+        "resource": "/charge",
+        "reportedAt": "2026-12-24T12:33:28.955Z"
+      }
+    },
+    {
+      "receivedAt": "2026-12-24T12:33:29.186Z",
+      "receipt": {
+        "receiptId": "synthetic-fault:duplicate:c6e66eaaee005ec20b91aa77c6d86fd1a518b77ccec54f6c4e3ea845c4787f7d",
+        "protocol": "mpp-charge",
+        "merchant": "GBWYBOKYYCUZB64KUGOKLTMKUV5FYZSTAVP43HZXRHMPBGQIJ3455U6I",
+        "asset": {
+          "chain": "stellar",
+          "network": "testnet",
+          "assetId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+        },
+        "amount": "1000000",
+        "reference": "c6e66eaaee005ec20b91aa77c6d86fd1a518b77ccec54f6c4e3ea845c4787f7d",
+        "resource": "/charge",
+        "reportedAt": "2026-12-24T12:33:29.180Z"
+      }
+    }
+  ]
+}

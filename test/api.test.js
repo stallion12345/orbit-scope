@@ -19,7 +19,7 @@ const watch = {
 
 async function withApi(fn, opts = {}) {
   const store = openDb(':memory:');
-  seedFixtures(store, { watch });
+  seedFixtures(store, { watch, includeSynthetic: false });
   const server = createApp(store, opts).listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
   const url = `http://127.0.0.1:${server.address().port}`;
@@ -169,8 +169,8 @@ test('summary never adds amounts across assets', () => {
 
 test('seeding is idempotent', () => {
   const store = openDb(':memory:');
-  const a = seedFixtures(store, { watch });
-  const b = seedFixtures(store, { watch });
+  const a = seedFixtures(store, { watch, includeSynthetic: false });
+  const b = seedFixtures(store, { watch, includeSynthetic: false });
   assert.deepEqual(a.receipts, { created: 6, exists: 0, conflict: 0 });
   assert.deepEqual(b.receipts, { created: 0, exists: 6, conflict: 0 });
   assert.equal(store.countRawTx(), 6);

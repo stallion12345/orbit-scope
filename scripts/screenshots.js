@@ -16,7 +16,7 @@ const SHOTS = [
   { file: 'desktop-dark.png', url: `${DEMO}/?theme=dark#/overview`, width: 1680 },
   { file: 'desktop-light.png', url: `${DEMO}/?theme=light#/overview`, width: 1680 },
   { file: 'live-dark.png', url: `${LIVE}/?theme=dark#/overview`, width: 1680 },
-  { file: 'reconciliation-dark.png', url: `${LIVE}/?theme=dark#/reconciliation`, width: 1680 },
+  { file: 'reconciliation-dark.png', url: `${DEMO}/?theme=dark#/reconciliation`, width: 1680 },
   { file: 'methodology-light.png', url: `${DEMO}/?theme=light#/methodology`, width: 1680 },
   { file: 'evidence-dialog.png', url: `${LIVE}/?theme=dark#tx=${X402}`, width: 1680, height: 1000, fullPage: false },
   { file: 'phone.png', url: `${DEMO}/?theme=dark#/overview`, width: 390, mobile: true },
