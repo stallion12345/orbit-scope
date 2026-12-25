@@ -122,9 +122,14 @@ test('network info: recorded mode reports the ledger range and never calls the R
   assert.equal((await live()).summary, 'ledger 6420000, protocol 30');
   await live();
   assert.equal(calls, 1, 'cached');
-  const down = await makeNetworkInfo({ mode: 'live', store, latestLedger: async () => { throw new Error('ECONNREFUSED'); } })();
+  const down = await makeNetworkInfo({ mode: 'live', store, latestLedger: async () => { throw Object.assign(new Error('HTTP 403'), { status: 403 }); } })();
   assert.equal(down.source, 'stored');
-  assert.equal(down.summary, 'RPC unreachable; latest indexed ledger 6418962');
+  assert.equal(down.rpcError, 'HTTP 403');
+  assert.equal(down.summary, 'RPC unreachable (HTTP 403), showing last indexed ledger 6418962');
+  const refused = await makeNetworkInfo({ mode: 'live', store, latestLedger: async () => { throw Object.assign(new Error('x'), { code: 'ECONNREFUSED' }); } })();
+  assert.equal(refused.summary, 'RPC unreachable (ECONNREFUSED), showing last indexed ledger 6418962');
+  const empty = await makeNetworkInfo({ mode: 'live', store: openDb(':memory:'), latestLedger: async () => { throw new Error('x'); } })();
+  assert.equal(empty.summary, 'RPC unreachable (no response), nothing indexed yet');
   assert.throws(() => makeNetworkInfo({ mode: 'x', store }), RangeError);
 });
 

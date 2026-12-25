@@ -9,7 +9,10 @@ import {
   NETWORK_NAME, TIER_HELP, STATUS_HELP, CLASS_LABELS, ATTENTION_STATUSES, ORIGIN_HELP, needsAttention,
 } from './views.js';
 import { ORIGINS } from './db.js';
-import { buildOverview } from './overview.js';
+import { buildOverview, rangeMs, checkUnit, RANGES } from './overview.js';
+import { readFileSync } from 'node:fs';
+
+export const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 import { makeNetworkInfo } from './network-info.js';
 import { loadLabels } from './labels.js';
 import { RULE_VERSION } from './classify.js';
@@ -106,16 +109,28 @@ export function createApp(store, {
   });
 
   app.get('/api/meta', (_req, res) => res.json({
-    ...meta(), tierHelp: TIER_HELP, statusHelp: STATUS_HELP, classLabels: CLASS_LABELS, attentionStatuses: ATTENTION_STATUSES,
+    ...meta(), version: VERSION, ranges: Object.keys(RANGES),
+    tierHelp: TIER_HELP, statusHelp: STATUS_HELP, classLabels: CLASS_LABELS, attentionStatuses: ATTENTION_STATUSES,
     originHelp: ORIGIN_HELP, ruleVersion: RULE_VERSION, reconVersion: RECON_VERSION, decoderVersion: DECODER_VERSION,
     facilitatorScanMaxLedgers: FACILITATOR_SCAN_MAX_LEDGERS,
     staleAfterSeconds, staleThresholdNote: `"stale" is a configured threshold: open longer than ${staleAfterSeconds} s (CHANNEL_STALE_AFTER_SECONDS). "refundable" comes from the contract's own refund waiting period.`,
     closingNote: "'closing' is inferred: close_start has not been observed on a real transaction",
   }));
 
-  app.get('/api/overview', (_req, res) => {
-    const { payments, recon, channels } = views();
-    const overview = buildOverview({ payments, rawRows: store.listRawRows(), channels, reconRows: recon, labels: getLabels(), attentionCount: recon.filter(needsAttention).length });
+  app.get('/api/overview', (req, res) => {
+    const since = req.query.since ?? 'all';
+    const unit = req.query.unit ?? 'auto';
+    try {
+      rangeMs(since);
+      checkUnit(unit);
+    } catch (e) {
+      return res.status(400).json({ error: e.message });
+    }
+    const { payments, recon, channels, byId } = views();
+    const overview = buildOverview({
+      payments, rawRows: store.listRawRows(), channels, reconRows: recon, receiptsById: byId, labels: getLabels(),
+      attentionCount: recon.filter(needsAttention).length, now: now(), since, unit,
+    });
     res.json({ ...meta(), ...overview });
   });
 
@@ -153,9 +168,18 @@ export function createApp(store, {
     if (!tier) return;
     const origin = originParam(req, res);
     if (!origin) return;
+    const since = req.query.since ?? 'all';
+    let period;
+    try {
+      period = rangeMs(since);
+    } catch (e) {
+      return res.status(400).json({ error: e.message });
+    }
+    const from = period === null ? null : now() - period;
     const all = views().payments;
-    const payments = all.filter((p) => matchesAsset(asset, p.asset) && (origin === 'all' || p.origin === origin) && (tier === 'all' || p.effectiveTier === tier));
-    res.json({ ...meta(), filters: { asset, origin, tier }, count: payments.length, total: all.length, payments });
+    const inRange = (p) => from === null || (p.closedAt && Date.parse(p.closedAt) >= from);
+    const payments = all.filter((p) => inRange(p) && matchesAsset(asset, p.asset) && (origin === 'all' || p.origin === origin) && (tier === 'all' || p.effectiveTier === tier));
+    res.json({ ...meta(), filters: { asset, origin, tier, since }, count: payments.length, total: all.length, payments });
   });
 
   app.get('/api/channels', (_req, res) => {

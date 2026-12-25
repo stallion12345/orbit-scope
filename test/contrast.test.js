@@ -35,8 +35,22 @@ const TEXT_PAIRS = [
   ['b-warn-fg', 'surface'], ['b-warn-fg', 'surface-2'], // dashed "inferred" badge sits on the card
   ['b-bad-fg', 'surface-2'],
 ];
+TEXT_PAIRS.push(['accent', 'chip-blue-bg'], ['accent', 'nav-active-bg'], ['text', 'nav-active-bg'],
+  ['b-warn-fg', 'surface'], ['b-bad-fg', 'surface'], ['b-ok-fg', 'surface']);
+const NEON = ['blue', 'purple', 'cyan', 'emerald', 'amber', 'red', 'slate'];
 const NON_TEXT = [['focus', 'bg'], ['focus', 'surface'], ['focus', 'surface-2'],
-  ...['mpp_charge', 'x402', 'mpp_channel_open', 'mpp_channel_close', 'transfer', 'other'].map((c) => [`c-${c}`, 'surface'])];
+  ...['mpp_charge', 'x402', 'mpp_channel_open', 'mpp_channel_close', 'transfer', 'other'].map((c) => [`c-${c}`, 'surface']),
+  // neon palette tokens are used for fills, borders, icons and chart marks: >= 3:1 against the card surface
+  ...NEON.map((c) => [c, 'surface'])];
+
+test('palette tokens from the reference are defined (dark) and neon tokens are never used as text colour', () => {
+  assert.deepEqual(
+    ['midnight', 'navy', 'blue', 'purple', 'cyan', 'emerald', 'amber', 'offwhite', 'red'].map((k) => dark[k]?.toUpperCase()),
+    ['#020817', '#071426', '#2563EB', '#7C3AED', '#06B6D4', '#10B981', '#F59E0B', '#F1F5F9', '#EF4444'],
+  );
+  const textUse = [...css.matchAll(/(?<![-\w])color:\s*var\(--([a-z-]+)\)/g)].map((m) => m[1]);
+  for (const t of textUse) assert.ok(!NEON.includes(t), `neon token --${t} used as a text colour`);
+});
 
 for (const [name, theme] of [['dark', dark], ['light', light]]) {
   test(`${name} theme: text colours meet WCAG AA 4.5:1`, () => {

@@ -60,3 +60,23 @@ test('dashboard files are clean UTF-8 (no mojibake from a wrong-encoding round t
     assert.doesNotMatch(text, /[\u00c2\u00c3\u00e2][\u0080-\u00bf\u2013-\u2122]/, `${name} contains mojibake`);
   }
 });
+
+test('Task 13 copy and controls: subtitle, footer, time range, live-only refresh, no plan or account card', () => {
+  assert.match(html, /Observability for x402 and MPP payments on Stellar/);
+  assert.match(html, /Stellar Testnet\. Data from the Stellar RPC and merchant-reported receipts\. Transaction links open stellar\.expert\./);
+  assert.match(html, /id="app-version"/);
+  assert.match(js, /OrbitScope v\$\{meta\.version\}/);
+  assert.match(html, /<select id="range">[\s\S]*value="all"[\s\S]*value="24h"[\s\S]*value="7d"/);
+  assert.match(html, /<label class="control" id="refresh-control" hidden>/, 'refresh selector hidden by default');
+  assert.match(js, /\$\('refresh-control'\)\.hidden = health\?\.mode !== 'live'/);
+  assert.match(html, /<select id="volume-asset">[\s\S]*XLM[\s\S]*USDC/);
+  assert.match(html, /<select id="volume-unit">[\s\S]*hour[\s\S]*day/);
+  assert.doesNotMatch(html + js, /\bplan\b|upgrade|account card|\bPro\b|sign in|log in/i);
+});
+
+test('sparkline and delta are drawn only from server data, never synthesised in the browser', () => {
+  // the browser renders a sparkline / delta only when the API returned one (non-null)
+  assert.match(js, /spark: v\.sparkline \? sparkSvg\(v\.sparkline/);
+  assert.match(js, /if \(!d\) return null;/);
+  assert.doesNotMatch(js, /Math\.random|bezier|catmull|curveTo|quadraticCurve/i, 'no random data and no curve smoothing');
+});

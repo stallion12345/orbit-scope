@@ -19,7 +19,7 @@
         </svg>
         <div>
           <p class="brand-name">OrbitScope</p>
-          <p class="tagline">Agent payment observability for Stellar</p>
+          <p class="tagline">Observability for x402 and MPP payments on Stellar</p>
         </div>
       </div>
 
@@ -36,8 +36,9 @@
       <div class="sidebar-bottom">
         <section class="network-card" aria-labelledby="network-h">
           <h2 id="network-h" class="card-kicker">Network</h2>
-          <p class="network-name"><span class="status-dot" aria-hidden="true"></span><span id="network-name">Stellar Testnet</span></p>
+          <p class="network-name"><span id="network-dot" class="status-dot dot-idle" aria-hidden="true"></span><span id="network-name">Stellar Testnet</span></p>
           <dl id="network-details" class="mini-dl"><dt>Status</dt><dd>Loading…</dd></dl>
+          <p id="network-note" class="network-note" hidden></p>
         </section>
         <button type="button" id="theme-toggle" class="btn btn-ghost theme-toggle" aria-pressed="false">
           <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M14.5 12.5A6 6 0 017.5 5.5a6 6 0 107 7z"/></svg>
@@ -48,11 +49,27 @@
 
     <div class="main-col">
       <header class="topbar">
-        <h1 id="page-title">Overview</h1>
+        <div>
+          <h1 id="page-title">Overview</h1>
+          <p class="page-subtitle">Observability for x402 and MPP payments on Stellar</p>
+        </div>
         <div class="topbar-actions">
           <span id="provenance" class="chip" tabindex="0" data-help="Loading data origins…">Loading…</span>
+          <label class="control">Time range
+            <select id="range">
+              <option value="all">All</option>
+              <option value="24h">Last 24 hours</option>
+              <option value="7d">Last 7 days</option>
+            </select>
+          </label>
+          <label class="control" id="refresh-control" hidden>Refresh
+            <select id="refresh">
+              <option value="off">Off</option>
+              <option value="30">Every 30 s</option>
+            </select>
+          </label>
           <details class="export">
-            <summary class="btn btn-primary">Export</summary>
+            <summary class="btn btn-primary"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M10 13V3M6 7l4-4 4 4M4 13v4h12v-4"/></svg>Export</summary>
             <ul class="menu">
               <li><a href="/api/export/payments.csv" download>Payments (CSV)</a></li>
               <li><a href="/api/export/reconciliation.csv" download>Reconciliation (CSV)</a></li>
@@ -66,13 +83,23 @@
         <section class="page" data-page="overview" aria-labelledby="page-title">
           <div id="kpis" class="kpis" aria-live="polite"><p class="state">Loading…</p></div>
           <div class="charts">
+            <article class="card" aria-labelledby="volume-h">
+              <div class="card-head">
+                <h2 id="volume-h" class="card-title">Settled volume over time</h2>
+                <div class="card-controls">
+                  <label class="control">Asset
+                    <select id="volume-asset"><option value="XLM">XLM</option><option value="USDC">USDC</option></select>
+                  </label>
+                  <label class="control">Bucket
+                    <select id="volume-unit"><option value="hour">Hour</option><option value="day">Day</option></select>
+                  </label>
+                </div>
+              </div>
+              <div id="volume-chart"><p class="state">Loading…</p></div>
+            </article>
             <article class="card" aria-labelledby="activity-h">
               <h2 id="activity-h" class="card-title">Activity by class</h2>
               <div id="activity-chart"><p class="state">Loading…</p></div>
-            </article>
-            <article class="card" aria-labelledby="volume-h">
-              <h2 id="volume-h" class="card-title">Settled volume over time</h2>
-              <div id="volume-chart"><p class="state">Loading…</p></div>
             </article>
           </div>
           <div class="lower">
@@ -222,7 +249,8 @@
       </main>
 
       <footer class="footer">
-        <p>Stellar Testnet. Data from the Stellar RPC and merchant-reported receipts. Transaction links open stellar.expert.</p>
+        <p><span class="status-dot" aria-hidden="true"></span>Stellar Testnet. Data from the Stellar RPC and merchant-reported receipts. Transaction links open stellar.expert.</p>
+        <p id="app-version">OrbitScope</p>
       </footer>
     </div>
   </div>

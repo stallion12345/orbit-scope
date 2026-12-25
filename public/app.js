@@ -176,44 +176,103 @@ async function loadNetwork() {
   try {
     const n = await getJson('/api/network');
     $('network-name').textContent = n.name;
+    const note = $('network-note');
+    note.hidden = true;
     const rows = [['Mode', n.mode === 'recorded' ? 'recorded data' : 'live']];
+    let dot = 'status-dot';
     if (n.mode === 'recorded') {
+      dot += ' dot-idle';
       if (n.ledgerRange?.min !== null && n.ledgerRange?.min !== undefined) rows.push(['Ledgers', `${n.ledgerRange.min} to ${n.ledgerRange.max}`]);
       else rows.push(['Ledgers', 'none loaded']);
     } else if (n.source === 'rpc') {
       rows.push(['Latest ledger', String(n.latestLedger)]);
       if (n.protocolVersion) rows.push(['Protocol', String(n.protocolVersion)]);
     } else {
-      rows.push(['RPC', 'unreachable']);
-      if (n.latestLedger !== null && n.latestLedger !== undefined) rows.push(['Indexed to', `ledger ${n.latestLedger}`]);
+      dot += ' dot-warn';
+      rows.push(['Indexed to', n.latestLedger !== null && n.latestLedger !== undefined ? `ledger ${n.latestLedger}` : 'nothing yet']);
+      note.textContent = n.summary; // "RPC unreachable (HTTP 403), showing last indexed ledger N"
+      note.hidden = false;
     }
+    $('network-dot').setAttribute('class', dot);
     dl.replaceChildren(...rows.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })]));
   } catch (e) {
-    dl.replaceChildren(el('dt', { text: 'Status' }), el('dd', { text: `unavailable (${e.message})` }));
+    // The dashboard server itself is unreachable; say so plainly.
+    $('network-dot').setAttribute('class', 'status-dot dot-warn');
+    dl.replaceChildren(el('dt', { text: 'Status' }), el('dd', { text: 'dashboard server unreachable' }));
+    $('network-note').textContent = e.message;
+    $('network-note').hidden = false;
   }
 }
 
 // ---------- overview ----------
-function kpi(label, value, sub, help) {
+const ICONS = {
+  volume: 'M3 15l4-5 3 3 6-7M13 6h3v3',
+  tx: 'M4 4h12v12H4zM4 8h12M8 4v12',
+  payers: 'M7 9a3 3 0 100-6 3 3 0 000 6zM2 17c0-3 2.5-5 5-5s5 2 5 5M13 9a2.5 2.5 0 100-5M14 12c2 0 4 1.7 4 5',
+  recon: 'M4 10l4 4 8-8M3 3h14v14H3z',
+};
+const iconChip = (kind, tone) => el('span', { class: `kpi-icon tone-${tone}`, 'aria-hidden': 'true' },
+  svg('svg', { viewBox: '0 0 20 20', focusable: 'false' }, svg('path', { d: ICONS[kind] })));
+
+// Sparkline from server fractions; only called when the server returned one (>= 6 real buckets).
+function sparkSvg(s, label) {
+  const W = 120; const H = 30;
+  const n = s.fractions.length;
+  const step = n > 1 ? W / (n - 1) : W;
+  const pts = s.fractions.map((f, i) => `${(i * step).toFixed(1)},${(H - 2 - f * (H - 4)).toFixed(1)}`).join(' ');
+  return svg('svg', { class: 'spark', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': `${label}: ${s.nonEmpty} of ${s.buckets} ${s.unit} buckets hold data` },
+    svg('polyline', { points: pts, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6, 'vector-effect': 'non-scaling-stroke' }));
+}
+// Delta only when the server returned one (previous period of the same length with >= 5 payments).
+function deltaLine(d, formatAbs) {
+  if (!d) return null;
+  const up = d.sign === '+';
+  const word = d.sign === '' ? 'no change' : `${d.sign}${formatAbs(d.abs)}`;
+  return el('p', { class: `delta ${up ? 'delta-up' : d.sign === '-' ? 'delta-down' : ''}`, text: `${word} vs previous ${d.period === '24h' ? '24 hours' : '7 days'} (${d.previousCount} payments)` });
+}
+
+function kpi({ label, value, sub, help, icon, tone, spark, delta }) {
   return el('article', { class: 'kpi' },
-    el('p', { class: 'kpi-label' }, label, help ? el('span', { class: 'info', tabindex: 0, 'data-help': help, 'aria-label': `About ${label}: ${help}`, text: 'i' }) : null),
-    el('p', { class: 'kpi-value', text: value }),
+    el('div', { class: 'kpi-top' },
+      el('div', {},
+        el('p', { class: 'kpi-label' }, label, help ? el('span', { class: 'info', tabindex: 0, 'data-help': help, 'aria-label': `About ${label}: ${help}`, text: 'i' }) : null),
+        el('p', { class: 'kpi-value', text: value }),
+      ),
+      icon ? iconChip(icon, tone) : null,
+    ),
     sub ? el('p', { class: 'kpi-sub' }, sub) : null,
+    delta ?? null,
+    spark ?? null,
   );
 }
 
+let overviewCache = null;
 function renderKpis(o) {
   const k = o.kpis;
   const cards = [];
-  if (k.settledVolume.length === 0) cards.push(kpi('Settled volume', 'None yet', 'No settled SAC transfers indexed.', k.settledDefinition));
+  if (k.settledVolume.length === 0) cards.push(kpi({ label: 'Settled volume', value: 'None', sub: 'No settled SAC transfers in this range.', help: k.settledDefinition, icon: 'volume', tone: 'blue' }));
   for (const v of k.settledVolume) {
-    cards.push(kpi(`Settled volume · ${v.asset.symbol}`, v.total.display, `${v.count} settled ${v.count === 1 ? 'payment' : 'payments'} in ${v.asset.symbol}`, k.settledDefinition));
+    cards.push(kpi({
+      label: `Settled volume · ${v.asset.symbol}`, value: v.total.display, help: k.settledDefinition, icon: 'volume', tone: 'blue',
+      sub: `${v.count} settled ${v.count === 1 ? 'payment' : 'payments'} in ${v.asset.symbol}`,
+      delta: deltaLine(v.delta, (a) => a.display),
+      spark: v.sparkline ? sparkSvg(v.sparkline, `${v.asset.symbol} settled volume trend`) : null,
+    }));
   }
-  const range = health && health.oldestStoredLedger !== null ? `ledgers ${health.oldestStoredLedger} to ${health.latestStoredLedger}` : 'nothing indexed yet';
-  cards.push(kpi('Transactions indexed', String(k.transactionsIndexed), range, 'Raw transactions stored from the Stellar RPC or loaded from recorded files.'));
-  cards.push(kpi('Confirmed by receipt', `${k.confirmedByReceipt.confirmed} of ${k.confirmedByReceipt.eligible}`, 'single SAC transfers that a merchant receipt can confirm',
-    'A payment is confirmed only when a receipt matches its transaction hash, asset contract, recipient and amount in stroops. Channel opens and closes are reconciled per session instead.'));
-  cards.push(kpi('Open exceptions', String(k.openExceptions), el('a', { href: '#/reconciliation', text: 'View exceptions' }), 'Reconciliation results that need review: mismatched or duplicate receipts, missing transactions, and channels still holding a locked balance.'));
+  const t = k.transactionsIndexedTrend;
+  const range = o.range.since === 'all'
+    ? (health && health.oldestStoredLedger !== null ? `ledgers ${health.oldestStoredLedger} to ${health.latestStoredLedger}` : 'nothing indexed yet')
+    : `closed since ${utc(o.range.from)} UTC`;
+  cards.push(kpi({ label: 'Transactions indexed', value: String(k.transactionsIndexed), sub: range, icon: 'tx', tone: 'purple',
+    help: 'Raw transactions stored from the Stellar RPC or loaded from committed fixtures.',
+    delta: deltaLine(t.delta, (a) => String(a)), spark: t.sparkline ? sparkSvg(t.sparkline, 'Transactions indexed trend') : null }));
+  cards.push(kpi({ label: 'Unique payers', value: String(k.uniquePayers), sub: 'accounts that sent settled payments', icon: 'payers', tone: 'cyan',
+    help: 'Distinct payer accounts across settled payments in this range. For a channel close the payer is the channel funder.' }));
+  const r = k.reconciliation;
+  cards.push(kpi({ label: 'Reconciliation', value: r.total ? `${r.matched} of ${r.total}` : 'No receipts',
+    sub: r.total ? el('span', {}, `receipts matched (${r.percent}%) · `, el('a', { href: '#/reconciliation', text: `${k.openExceptions} open ${k.openExceptions === 1 ? 'exception' : 'exceptions'}` })) : 'No merchant receipts in this range.',
+    icon: 'recon', tone: 'amber',
+    help: 'Merchant receipts whose reconciliation result agrees with the ledger (matched, or session settled). Mismatched, duplicate and not-found receipts are exceptions.' }));
   $('kpis').replaceChildren(...cards);
 }
 
@@ -240,38 +299,49 @@ function renderActivity(a) {
   box.replaceChildren(el('div', { class: 'donut-wrap' }, chart, legend), el('p', { class: 'note small', text: `n = ${a.total} indexed transactions` }), el('p', { class: 'footnote', text: a.footnote }));
 }
 
+let gradientSeq = 0;
 function renderVolume(series) {
   const box = $('volume-chart');
-  if (!series.length) {
-    box.replaceChildren(el('p', { class: 'state', text: 'No settled payments yet, so there is nothing to plot.' }));
+  const symbol = $('volume-asset').value;
+  const s = series.find((x) => x.asset.symbol === symbol);
+  if (!s) {
+    box.replaceChildren(el('p', { class: 'state', text: series.length ? `No settled ${symbol} payments in this range, so there is nothing to plot.` : 'No settled payments in this range, so there is nothing to plot.' }));
     return;
   }
-  box.replaceChildren(...series.map((s) => {
-    const head = el('h3', { text: `${s.asset.symbol} per ${s.unit} (UTC)` });
-    if (!s.available) return el('div', { class: 'chart-asset' }, head, el('p', { class: 'state', text: `Not enough data for a time series: ${s.reason}.` }));
-    const W = 560; const H = 180; const top = 18; const bottom = 26; const left = 8; const right = 8;
-    const n = s.buckets.length;
-    const slot = (W - left - right) / n;
-    const barW = Math.max(2, Math.min(40, slot * 0.7));
-    const plotH = H - top - bottom;
-    const every = Math.max(1, Math.ceil(n / 8));
-    const chart = svg('svg', { class: 'bars', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Settled ${s.asset.symbol} volume per ${s.unit}, ${s.payments} payments in ${n} buckets, peak ${s.peak.display}. Exact values are in the data table below.` },
-      svg('line', { class: 'axis', x1: left, x2: W - right, y1: H - bottom, y2: H - bottom }));
-    s.buckets.forEach((b, i) => {
-      const x = left + i * slot + (slot - barW) / 2;
-      const h = b.fraction * plotH;
-      chart.append(svg('rect', { class: 'bar', x: x.toFixed(2), y: (H - bottom - h).toFixed(2), width: barW.toFixed(2), height: h.toFixed(2) },
+  const head = el('h3', { text: `${s.asset.symbol} per ${s.unit} (UTC)` });
+  if (!s.available) {
+    box.replaceChildren(el('div', { class: 'chart-asset' }, head, el('p', { class: 'state', text: `Not enough data for a time series: ${s.reason}.` })));
+    return;
+  }
+  const W = 640; const H = 220; const top = 22; const bottom = 28; const left = 8; const right = 8;
+  const n = s.buckets.length;
+  const slot = (W - left - right) / n;
+  const barW = Math.max(3, Math.min(56, slot * 0.62));
+  const plotH = H - top - bottom;
+  const every = Math.max(1, Math.ceil(n / 8));
+  const gid = `vol-grad-${++gradientSeq}`;
+  const chart = svg('svg', { class: 'bars', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Settled ${s.asset.symbol} volume per ${s.unit}, ${s.payments} payments in ${n} buckets, peak ${s.peak.display}. Exact values are in the data table below.` },
+    svg('defs', {}, svg('linearGradient', { id: gid, x1: 0, y1: 0, x2: 0, y2: 1 },
+      svg('stop', { offset: '0%', class: 'stop-blue' }), svg('stop', { offset: '100%', class: 'stop-purple stop-fade' }))));
+  for (const g of [0.25, 0.5, 0.75]) chart.append(svg('line', { class: 'grid', x1: left, x2: W - right, y1: (H - bottom - g * plotH).toFixed(1), y2: (H - bottom - g * plotH).toFixed(1) }));
+  chart.append(svg('line', { class: 'axis', x1: left, x2: W - right, y1: H - bottom, y2: H - bottom }));
+  s.buckets.forEach((b, i) => {
+    const x = left + i * slot + (slot - barW) / 2;
+    const h = b.fraction * plotH;
+    if (h > 0) {
+      chart.append(svg('rect', { class: 'bar', x: x.toFixed(2), y: (H - bottom - h).toFixed(2), width: barW.toFixed(2), height: h.toFixed(2), rx: 4, fill: `url(#${gid})` },
         svg('title', { text: `${utc(b.start)} UTC: ${b.total.display} in ${b.count} ${b.count === 1 ? 'payment' : 'payments'}` })));
-      if (i % every === 0) chart.append(svg('text', { class: 'tick', x: (x + barW / 2).toFixed(2), y: H - 8, 'text-anchor': 'middle', text: s.unit === 'hour' ? b.start.slice(11, 16) : b.start.slice(5, 10) }));
-    });
-    chart.append(svg('text', { class: 'value', x: left, y: 11, text: `peak ${s.peak.display}` }));
-    const table = el('details', {}, el('summary', { text: 'Data table' }),
-      el('div', { class: 'table-wrap', tabindex: 0, role: 'region', 'aria-label': `${s.asset.symbol} volume data` },
-        el('table', { class: 'compact' },
-          el('thead', {}, el('tr', {}, el('th', { scope: 'col', text: `Bucket start (UTC)` }), el('th', { scope: 'col', class: 'num', text: 'Payments' }), el('th', { scope: 'col', class: 'num', text: 'Settled' }))),
-          el('tbody', {}, s.buckets.map((b) => el('tr', {}, el('td', { class: 'mono', text: utc(b.start) }), el('td', { class: 'num', text: String(b.count) }), el('td', { class: 'num', text: b.total.display })))))));
-    return el('div', { class: 'chart-asset' }, head, chart, el('p', { class: 'note small', text: `n = ${s.payments} settled payments in ${s.nonEmptyBuckets} of ${n} ${s.unit} buckets. Empty buckets are zero; values are not interpolated or smoothed.` }), table);
-  }));
+    }
+    if (i % every === 0) chart.append(svg('text', { class: 'tick', x: (x + barW / 2).toFixed(2), y: H - 9, 'text-anchor': 'middle', text: s.unit === 'hour' ? b.start.slice(11, 16) : b.start.slice(5, 10) }));
+  });
+  chart.append(svg('text', { class: 'value', x: left, y: 13, text: `peak ${s.peak.display}` }));
+  const table = el('details', {}, el('summary', { text: 'Data table' }),
+    el('div', { class: 'table-wrap', tabindex: 0, role: 'region', 'aria-label': `${s.asset.symbol} volume data` },
+      el('table', { class: 'compact' },
+        el('thead', {}, el('tr', {}, el('th', { scope: 'col', text: 'Bucket start (UTC)' }), el('th', { scope: 'col', class: 'num', text: 'Payments' }), el('th', { scope: 'col', class: 'num', text: 'Settled' }))),
+        el('tbody', {}, s.buckets.map((b) => el('tr', {}, el('td', { class: 'mono', text: utc(b.start) }), el('td', { class: 'num', text: String(b.count) }), el('td', { class: 'num', text: b.total.display })))))));
+  box.replaceChildren(el('div', { class: 'chart-asset' }, head, chart,
+    el('p', { class: 'note small', text: `n = ${s.payments} settled payments in ${s.nonEmptyBuckets} of ${n} ${s.unit} buckets. Bars are bucket totals; empty buckets are zero; nothing is interpolated or smoothed.` }), table));
 }
 
 function renderFeed(items) {
@@ -304,21 +374,29 @@ function renderTopPayers(groups) {
     box.replaceChildren(el('p', { class: 'state', text: 'No settled payments yet.' }));
     return;
   }
+  const tones = ['blue', 'purple', 'cyan', 'emerald', 'amber'];
   box.replaceChildren(el('div', { class: 'payers' }, groups.map((g) => [
-    el('h3', { text: g.asset.symbol }),
-    el('ol', {}, g.payers.map((p) => el('li', {},
+    el('h3', { text: `${g.asset.symbol} · ranked by settled volume` }),
+    el('ol', {}, g.payers.map((p, i) => el('li', {},
+      el('span', { class: 'rank', text: String(i + 1) }),
       el('div', { class: 'row' },
         el('span', {}, p.label ? el('span', { text: `${p.label} (local config) ` }) : null, addr(p.address, 'payer address')),
         el('span', { class: 'amt', text: p.total.display }),
       ),
+      // ranked bar: width relative to the top payer of this asset (server-computed fraction)
+      svg('svg', { class: 'rankbar', viewBox: '0 0 100 6', preserveAspectRatio: 'none', 'aria-hidden': 'true', focusable: 'false' },
+        svg('rect', { class: 'track', x: 0, y: 0, width: 100, height: 6, rx: 3 }),
+        svg('rect', { class: `fill-${tones[i % tones.length]}`, x: 0, y: 0, width: Math.max(2, p.fraction * 100).toFixed(2), height: 6, rx: 3 })),
       el('span', { class: 'secondary', text: `${p.count} settled ${p.count === 1 ? 'payment' : 'payments'}` }),
     ))),
   ])));
 }
 
+const rangeParam = () => $('range').value;
 async function loadOverview() {
   try {
-    const o = await getJson('/api/overview');
+    const o = await getJson(`/api/overview?${new URLSearchParams({ since: rangeParam(), unit: $('volume-unit').value })}`);
+    overviewCache = o;
     renderKpis(o);
     renderActivity(o.activityByClass);
     renderVolume(o.volumeOverTime);
@@ -368,7 +446,7 @@ function paymentRow(p) {
 async function loadRecent() {
   const tbody = $('recent-body');
   try {
-    const { payments } = await getJson('/api/payments');
+    const { payments } = await getJson(`/api/payments?since=${rangeParam()}`);
     const latest = [...payments].sort((a, b) => b.ledger - a.ledger).slice(0, 6);
     if (!latest.length) {
       tbody.replaceChildren(el('tr', {}, el('td', { colspan: 8, class: 'state', text: 'No payments indexed yet.' })));
@@ -384,7 +462,7 @@ async function loadRecent() {
 async function loadPayments() {
   const tbody = $('payments-body');
   const form = new FormData($('filters'));
-  const q = new URLSearchParams({ asset: form.get('asset'), origin: form.get('origin'), tier: form.get('tier') });
+  const q = new URLSearchParams({ asset: form.get('asset'), origin: form.get('origin'), tier: form.get('tier'), since: rangeParam() });
   tbody.replaceChildren(el('tr', {}, el('td', { colspan: 10, class: 'state', text: 'Loading…' })));
   try {
     const data = await getJson(`/api/payments?${q}`);
@@ -558,6 +636,11 @@ function renderMethodology() {
 }
 
 // ---------- start ----------
+async function refreshAll() {
+  await loadHealth();
+  await Promise.all([loadNetwork(), loadOverview(), loadRecent(), loadPayments(), loadChannels(), loadExceptions(), loadSummary()]);
+}
+
 async function init() {
   applyTheme(readTheme());
   $('theme-toggle').addEventListener('click', toggleTheme);
@@ -572,8 +655,21 @@ async function init() {
     $('method-tiers').replaceChildren(el('p', { class: 'error', role: 'alert', text: `Could not load definitions: ${e.message}` }));
   }
   renderMethodology();
+  if (meta?.version) $('app-version').textContent = `OrbitScope v${meta.version}`;
   await loadHealth();
-  await Promise.all([loadNetwork(), loadOverview(), loadRecent(), loadPayments(), loadChannels(), loadExceptions(), loadSummary()]);
+  // Refresh selector exists only in live mode; recorded data never changes.
+  $('refresh-control').hidden = health?.mode !== 'live';
+  $('range').addEventListener('change', () => Promise.all([loadOverview(), loadRecent(), loadPayments()]));
+  $('volume-unit').addEventListener('change', loadOverview);
+  $('volume-asset').addEventListener('change', () => { if (overviewCache) renderVolume(overviewCache.volumeOverTime); });
+  let timer = null;
+  $('refresh').addEventListener('change', () => {
+    clearInterval(timer);
+    timer = null;
+    const s = Number($('refresh').value);
+    if (health?.mode === 'live' && s > 0) timer = setInterval(refreshAll, s * 1000);
+  });
+  await refreshAll();
   const m = location.hash.match(/^#tx=([0-9a-f]{64})$/);
   if (m) await openEvidence(m[1]);
   document.body.dataset.ready = '1'; // used by scripts/screenshots.js
