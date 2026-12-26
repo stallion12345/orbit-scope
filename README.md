@@ -71,6 +71,18 @@ Other: channel contract code (wasm) `f9b7fdf860ce427097226f45f72b336763ca55d46c9
 
 Deliberately **not** listed as evidence: the `npm run check:stellar` smoke-test payments (plain classic XLM payments that only prove the environment works) and Friendbot funding transactions.
 
+## Why this matters (evidence and assumptions)
+
+What we verified on Stellar testnet:
+
+- An MPP charge is indistinguishable on-chain from a plain token transfer (hashes in the [evidence table](#stellar-evidence-contract-ids--transaction-hashes)).
+- MPP sessions are visible only as channel open/close; per-request amounts are off-chain.
+- x402 payments via a known facilitator are probable, never certain, from the ledger alone.
+
+What follows: a payment tracker that only reads the ledger cannot count MPP charges correctly, and a merchant's own logs cannot see transfers that never reached the server. OrbitScope cross-checks both and states what each source can prove.
+
+What we have not verified: that merchants want this today. We asked in the Stellar Developers Discord on 2026-12-25; no merchant replies yet. Treat demand as a hypothesis.
+
 ## Architecture and testing
 
 - **Pure, versioned classification rules** (`src/classify.js`, rule version shown on every payment): the classifier never returns "confirmed"; only a receipt that matches the transaction hash, asset contract, recipient and amount in stroops can confirm a payment. The reconciler (`src/reconcile.js`) is pure and versioned too.
