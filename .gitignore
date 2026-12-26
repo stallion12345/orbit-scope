@@ -12,7 +12,7 @@ node_modules/
 !.kiro/steering/*.md
 # The secret scanner itself contains no secrets.
 !scripts/scan-secrets.js
-
+.kiro/
 # Stellar CLI local identities
 .stellar/
 
