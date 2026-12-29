@@ -10,6 +10,7 @@ Offline (no keys, no network after install):
 npm install
 npm test
 npm start                 # = npm run demo: seed recorded fixtures into data/demo.db and serve the API on 127.0.0.1:3000
+npm run explain -- <hash> # plain-text explanation of one stored transaction (--json for JSON); read-only, works on the demo
 npm run doctor
 npm run scan:secrets      # must print PASS before every commit
 ```

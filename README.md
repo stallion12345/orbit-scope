@@ -19,9 +19,13 @@ npm start
 
 Then open http://127.0.0.1:3000/. No keys and no network access are needed after `npm install`: the demo loads committed real Stellar Testnet data (recorded spike transactions plus the synthetic run with its fault-injection cases). On Windows PowerShell 5, run `cd orbit-scope` and `npm install` as separate commands.
 
+To see in plain words what OrbitScope knows about any stored transaction, run `npm run explain -- <transaction-hash>` (add `--json` for JSON); it works offline on the demo, for example with a hash from the evidence table below.
+
 ![Offline demo (npm start), Overview, dark theme](docs/screenshots/desktop-dark.png)
 
 Stellar Testnet only. No fiat values are shown anywhere; amounts are in the asset's own units (XLM, USDC) with 7 decimals.
+
+Mainnet: not enabled; see [docs/MAINNET.md](docs/MAINNET.md).
 
 ## Stellar evidence (contract IDs / transaction hashes)
 
@@ -85,7 +89,7 @@ What follows: a payment tracker that only reads the ledger cannot count MPP char
 
 - **Pure, versioned classification rules** (`src/classify.js`, rule version shown on every payment): the classifier never returns "confirmed"; only a receipt that matches the transaction hash, asset contract, recipient and amount in stroops can confirm a payment. The reconciler (`src/reconcile.js`) is pure and versioned too.
 - **Raw-first, idempotent storage** (`src/db.js`, built-in `node:sqlite`, STRICT tables): raw RPC records are stored unchanged and everything else is derived from them, so re-running ingestion, derivation or reconciliation gives the same rows. Amounts are integer base units stored as text, never floats.
-- **Tests**: 153 tests with `node:test` (`npm test`), including the five spike fixtures, negative classification cases, the reconciler statuses, the API, WCAG contrast of both themes, and a check that the offline demo contains the `amount_mismatch`, `not_found` and `duplicate_reference` exceptions.
+- **Tests**: 162 tests with `node:test` (`npm test`), including the five spike fixtures, negative classification cases, the reconciler statuses, the API, WCAG contrast of both themes, and a check that the offline demo contains the `amount_mismatch`, `not_found` and `duplicate_reference` exceptions.
 - **Strict Content-Security-Policy**: the dashboard loads only its own files (no CDN, no web fonts, no inline scripts or styles), and all API data is inserted as text.
 - **Secret scan**: `npm run scan:secrets` checks every tracked file and the whole git history for Stellar secret seeds, API keys and private-key headers, and checks that `.env` is git-ignored.
 - **Offline demo from committed fixtures**: `npm start` needs no keys and no network; it seeds `docs/spike-raw/` and `docs/synthetic-raw/` into `data/demo.db`. Live ingestion is a separate mode (see "Live mode").

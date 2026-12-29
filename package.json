@@ -20,6 +20,7 @@
     "reconcile": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/reconcile.js",
     "seed:fixtures": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/seed-fixtures.js",
     "demo": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/demo.js",
+    "explain": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/explain.js",
     "api": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/api.js",
     "traffic": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/traffic.js",
     "doctor": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/doctor.js",

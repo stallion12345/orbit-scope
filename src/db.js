@@ -162,6 +162,22 @@ export function openDb(path = process.env.ORBITSCOPE_DB || 'data/orbitscope.db')
   return makeStore(db);
 }
 
+/**
+ * Open an EXISTING database file read-only (used by `npm run explain`). Unlike openDb it never creates the file,
+ * never runs the schema script and never writes a pragma, so it changes nothing and cannot collide with a running
+ * `npm start` or `npm run api`. Throws if the file's schema version is not the one this code expects.
+ * @param {string} path
+ */
+export function openDbReadOnly(path) {
+  const db = new DatabaseSync(path, { readOnly: true });
+  const version = db.prepare('PRAGMA user_version').get().user_version;
+  if (version !== SCHEMA_VERSION) {
+    db.close();
+    throw new Error(`database ${path} uses schema ${version}; this code needs ${SCHEMA_VERSION}`);
+  }
+  return makeStore(db);
+}
+
 function makeStore(db) {
   const q = {
     insertRaw: db.prepare(`
