@@ -9,7 +9,9 @@ const ID_SAFE = (s) => String(s).replace(/[^A-Za-z0-9._:-]/g, '_').slice(0, 128)
 export function createReporter({ apiUrl, merchant, asset, origin = 'live', token, fetchImpl = fetch, log = console.warn }) {
   return async function report({ protocol, amount, reference, resource, payer, receiptId }) {
     const body = {
-      // Deterministic id, so re-sending the same receipt is idempotent.
+      // Deterministic id, so a retry can never create a second row for the same payment. It is NOT idempotent:
+      // reportedAt below comes from the clock, so a retry has a different body and the API answers 409 (conflict),
+      // keeping the first receipt unchanged; the reporter logs that as a rejection (test/report-retry.test.js).
       receiptId: ID_SAFE(receiptId ?? `${protocol}:${reference}`),
       protocol, merchant, asset, amount: String(amount), reference, resource,
       reportedAt: new Date().toISOString(), origin,
