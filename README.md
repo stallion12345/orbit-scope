@@ -89,7 +89,7 @@ What follows: a payment tracker that only reads the ledger cannot count MPP char
 
 - **Pure, versioned classification rules** (`src/classify.js`, rule version shown on every payment): the classifier never returns "confirmed"; only a receipt that matches the transaction hash, asset contract, recipient and amount in stroops can confirm a payment. The reconciler (`src/reconcile.js`) is pure and versioned too.
 - **Raw-first, idempotent storage** (`src/db.js`, built-in `node:sqlite`, STRICT tables): raw RPC records are stored unchanged and everything else is derived from them, so re-running ingestion, derivation or reconciliation gives the same rows. Amounts are integer base units stored as text, never floats.
-- **Tests**: 162 tests with `node:test` (`npm test`), including the five spike fixtures, negative classification cases, the reconciler statuses, the API, WCAG contrast of both themes, and a check that the offline demo contains the `amount_mismatch`, `not_found` and `duplicate_reference` exceptions.
+- **Tests**: 166 tests with `node:test` (`npm test`), including the five spike fixtures, negative classification cases, the reconciler statuses, the API, WCAG contrast of both themes, and a check that the offline demo contains the `amount_mismatch`, `not_found` and `duplicate_reference` exceptions.
 - **Strict Content-Security-Policy**: the dashboard loads only its own files (no CDN, no web fonts, no inline scripts or styles), and all API data is inserted as text.
 - **Secret scan**: `npm run scan:secrets` checks every tracked file and the whole git history for Stellar secret seeds, API keys and private-key headers, and checks that `.env` is git-ignored.
 - **Offline demo from committed fixtures**: `npm start` needs no keys and no network; it seeds `docs/spike-raw/` and `docs/synthetic-raw/` into `data/demo.db`. Live ingestion is a separate mode (see "Live mode").
@@ -152,7 +152,66 @@ More detail: the spike findings in [docs/FINDINGS.md](docs/FINDINGS.md).
 
 ## Who it is for
 
-Merchants and API providers that accept agent payments on Stellar (x402, MPP charge, MPP sessions), and developers building those agents, who need to see which payments really settled, which receipts do not match the ledger, and which channels still hold funds.
+- **Merchants and API providers** selling through x402 or MPP (charge or sessions) who want to check the receipts they report against what the ledger shows: which payments really settled, which receipts do not match, and which channels still hold funds.
+- **Platforms and facilitators** that host many merchants and want one place to see which of their merchants' receipts match the ledger and which do not.
+- **Ecosystem analysts and tracker builders** who want honest counts of what the ledger can and cannot prove: plain transfers, probable x402 settlements, channel opens and closes, and payments confirmed by a matching receipt.
+
+## Integrate in 5 minutes
+
+For a merchant that already takes x402 or MPP payments on Stellar Testnet. After each paid request your server posts a receipt to `POST /api/receipts`, and OrbitScope compares it with the ledger.
+
+1. Start the OrbitScope API with `npm run api` (it uses the live database `data/orbitscope.db`). Do not post to `npm start`: that would add rows to `data/demo.db` and change the demo's numbers.
+2. Set these environment variables in your merchant server:
+
+   | Variable | Meaning |
+   |---|---|
+   | `ORBITSCOPE_API_URL` | Where the OrbitScope API listens, for example `http://127.0.0.1:3000` |
+   | `MERCHANT_PUBLIC` | The `G...` account you are paid at |
+   | `RECEIPT_TOKEN` | Only if the OrbitScope API was started with `RECEIPT_TOKEN` set; sent as `Authorization: Bearer <token>` |
+
+3. Copy `src/middleware/report.js` into your project (it has no dependencies) and wire it in. This is `examples/merchant-report.js`, and `test/integrate.test.js` checks that this code matches the file and works against a real OrbitScope API:
+
+```js
+// A merchant server that reports a receipt to OrbitScope after every paid request. Stellar testnet only.
+// Env: ORBITSCOPE_API_URL (e.g. http://127.0.0.1:3000), MERCHANT_PUBLIC (the G... account you are paid at),
+//      RECEIPT_TOKEN (only if the OrbitScope API was started with RECEIPT_TOKEN set).
+import express from 'express';
+import { XLM_SAC_TESTNET } from '@stellar/mpp';
+import { createReporter, reportOnSuccess } from '../src/middleware/report.js';
+
+const PRICE = '1000000'; // base units as a string: 1000000 = 0.1 XLM (7 decimals)
+
+export function createMerchantApp({ paymentMiddleware, env = process.env }) {
+  const report = createReporter({
+    apiUrl: env.ORBITSCOPE_API_URL,
+    merchant: env.MERCHANT_PUBLIC,
+    asset: { chain: 'stellar', network: 'testnet', assetId: XLM_SAC_TESTNET },
+    token: env.RECEIPT_TOKEN,
+  });
+  const app = express();
+  app.get('/weather',
+    // 1. After a 2xx response, post the receipt. Returning a falsy value skips reporting.
+    reportOnSuccess(report, (req, res) => res.locals.settle?.success && {
+      protocol: 'x402', // or 'mpp-charge'
+      amount: PRICE,
+      reference: res.locals.settle.transaction, // the settlement transaction hash, 64 lowercase hex characters
+      resource: req.path,
+      payer: res.locals.settle.payer, // optional
+    }),
+    // 2. Your payment code: verify and settle, then leave the result in res.locals.settle.
+    paymentMiddleware,
+    // 3. The paid resource.
+    (_req, res) => res.json({ forecast: 'sunny' }));
+  return app;
+}
+```
+
+4. Check it: `GET /api/receipts` lists your receipts with their reconciliation status, and the Reconciliation page shows exceptions. A receipt reads `not_found` until OrbitScope has indexed the transaction it names; run `npm run ingest` with your `MERCHANT_PUBLIC` set, or `npm run reconcile`, which fetches missing transactions.
+
+Notes:
+- `res.locals.settle` is whatever your payment code stores. `src/demo/merchant.js` sets it from the x402 `settlePayment()` result (`success`, `transaction`, `payer`). For an MPP charge, `reference` is the transaction hash in the mppx receipt (`payment-receipt` header), as the same file shows; for an MPP session it is the channel contract ID (`C...`) and the protocol is `mpp-session`.
+- `amount` is what you charged, in base units. A receipt that disagrees with the ledger shows up as an exception such as `amount_mismatch`; that is the point.
+- Reporting never breaks the paid request: if OrbitScope is unreachable or rejects a receipt, the reporter logs a warning and your response is unchanged.
 
 ## How to run
 
@@ -301,3 +360,5 @@ If an old database is refused ("uses schema 1"), delete `data/orbitscope.db` (it
 
 - Kiro (coding assistant)
 - Stellar JS SDK, `@stellar/mpp`, `mppx`, `@x402/*`, Express, Node's built-in `node:sqlite` and `node:test`
+
+
